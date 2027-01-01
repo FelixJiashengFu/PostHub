@@ -35,6 +35,17 @@ export async function bluesky({ BLUESKY_HANDLE, BLUESKY_APP_PASSWORD }, { text, 
   )
   const token = required(session.accessJwt)
   const repo = required(session.did)
+  return sendBluesky({ repo, handle: session.handle }, { text, media }, (method, init, step) =>
+    read(
+      rpc + method,
+      { ...init, headers: { ...init.headers, ...bearer(token) } },
+      step,
+      method.endsWith('uploadBlob') ? 300000 : 30000,
+    ),
+  )
+}
+
+export async function sendBluesky({ repo, handle }, { text, media }, request) {
   const record = {
     $type: 'app.bsky.feed.post',
     text,
@@ -43,15 +54,14 @@ export async function bluesky({ BLUESKY_HANDLE, BLUESKY_APP_PASSWORD }, { text, 
   }
   const images = []
   for (const file of media) {
-    const data = await read(
-      rpc + 'com.atproto.repo.uploadBlob',
+    const data = await request(
+      'com.atproto.repo.uploadBlob',
       {
         method: 'POST',
-        headers: bearer(token),
+        headers: { 'Content-Type': file.mime },
         body: await blob(file),
       },
       '上传素材',
-      300_000,
     )
     const asset = required(data.blob)
     if (file.mime === 'video/mp4') {
@@ -61,20 +71,17 @@ export async function bluesky({ BLUESKY_HANDLE, BLUESKY_APP_PASSWORD }, { text, 
     }
   }
   if (images.length) record.embed = { $type: 'app.bsky.embed.images', images }
-  const result = await read(
-    rpc + 'com.atproto.repo.createRecord',
-    json(
-      {
-        repo,
-        collection: record.$type,
-        record,
-      },
-      token,
-    ),
+  const result = await request(
+    'com.atproto.repo.createRecord',
+    json({
+      repo,
+      collection: record.$type,
+      record,
+    }),
     '发布帖子',
   )
   const remoteId = required(result.uri)
   const key = required(remoteId.split('/').at(-1))
-  const profile = encodeURIComponent(session.handle || repo).replaceAll('%3A', ':')
+  const profile = encodeURIComponent(handle || repo).replaceAll('%3A', ':')
   return { remoteId, url: `https://bsky.app/profile/${profile}/post/${encodeURIComponent(key)}` }
 }

@@ -1,3 +1,4 @@
+import { ensureReady, importMedia } from './runtime.mjs'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
@@ -8,7 +9,7 @@ if (!/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535) {
 }
 const api = `http://127.0.0.1:${Number(port)}/api`
 const allowPublish = process.env.POSTHUB_ALLOW_PUBLISH === '1'
-const server = new McpServer({ name: 'posthub', version: '1.0.0' })
+const server = new McpServer({ name: 'posthub', version: '1.1.0' })
 
 async function request(path, method = 'GET', data, draftVersion) {
   const headers = { 'X-PostHub-Client': '1' }
@@ -21,7 +22,7 @@ async function request(path, method = 'GET', data, draftVersion) {
       method,
       headers,
       body: JSON.stringify(data),
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(path.includes('/web') ? 60000 : 10000),
       redirect: 'error',
     })
     body = await response.json()
@@ -48,6 +49,7 @@ function tool(name, description, schema, annotations, run) {
     },
     async (args) => {
       try {
+        await ensureReady(api, port)
         const result = await run(args)
         return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result }
       } catch (error) {
@@ -57,24 +59,15 @@ function tool(name, description, schema, annotations, run) {
   )
 }
 
-const id = z.string().min(1).max(128)
+const id = z
+  .string()
+  .min(1)
+  .max(128)
+  .regex(/^[a-zA-Z0-9_-]+$/)
 const pageArgs = {
   query: z.string().max(300).optional(),
   offset: z.number().int().min(0).default(0),
   limit: z.number().int().min(1).max(50).default(10),
-}
-
-function page(key, items, { offset, limit }) {
-  const next = offset + limit
-  return {
-    [key]: items.slice(offset, next),
-    total: items.length,
-    nextOffset: next < items.length ? next : null,
-  }
-}
-
-function contains(value, query) {
-  return !query || value.toLowerCase().includes(query.toLowerCase())
 }
 
 tool(
@@ -83,7 +76,7 @@ tool(
   {},
   read,
   async () => {
-    const { channels } = await request('/state')
+    const { channels } = await request('/channels')
     return { channels, allowPublish }
   },
 )
@@ -97,13 +90,11 @@ tool(
   },
   read,
   async (args) => {
-    const { media } = await request('/state')
-    const results = media
-      .filter(
-        (item) => contains(item.name, args.query) && (!args.type || item.mime.startsWith(args.type + '/')),
-      )
-      .map(({ id, name, mime, size, createdAt }) => ({ id, name, mime, size, createdAt }))
-    return page('media', results, args)
+    const page = await request('/media?' + new URLSearchParams(args))
+    return {
+      ...page,
+      media: page.media.map(({ id, name, mime, size, createdAt }) => ({ id, name, mime, size, createdAt })),
+    }
   },
 )
 
@@ -116,33 +107,12 @@ tool(
     status: z.enum(['draft', 'scheduled', 'publishing', 'published', 'partial', 'failed']).optional(),
   },
   read,
-  async (args) => {
-    const { posts } = await request('/state')
-    const results = posts
-      .filter(
-        (post) =>
-          (!args.status || post.status === args.status) &&
-          (!args.channelId || post.channelIds.includes(args.channelId)) &&
-          contains(post.text, args.query),
-      )
-      .map(({ id, status, text, channelIds, mediaIds, scheduledAt, updatedAt }) => ({
-        id,
-        status,
-        preview: Array.from(text).slice(0, 160).join(''),
-        channelIds,
-        mediaIds,
-        scheduledAt,
-        updatedAt,
-      }))
-    return page('posts', results, args)
-  },
+  (args) => request('/posts?' + new URLSearchParams(args)),
 )
 
 async function findPost(postId) {
-  const { posts } = await request('/state')
-  const post = posts.find((item) => item.id === postId)
-  if (!post) throw new Error('找不到帖子，请先调用 list_posts。')
-  return post
+  if (!/^[a-zA-Z0-9_-]+$/.test(postId)) throw new Error('无效的帖子编号。')
+  return request('/posts/' + encodeURIComponent(postId))
 }
 
 tool(
@@ -247,4 +217,83 @@ if (allowPublish) {
   )
 }
 
+if (process.env.POSTHUB_INBOX) {
+  tool(
+    'import_media',
+    '从已配置的 PostHub 收件目录导入一个图片或视频，仅接受文件名，不能读取任意路径。',
+    { name: z.string().min(1).max(256) },
+    { ...edit, destructiveHint: false },
+    async ({ name }) => {
+      try {
+        return await importMedia(process.env.POSTHUB_INBOX, name, api)
+      } catch {
+        throw new Error('导入失败，请核对收件目录、文件名、大小和格式。')
+      }
+    },
+  )
+}
+if (process.env.POSTHUB_BROWSER_HANDOFF === '1') {
+  const webTarget = { ...versionFields, channelId: id, expectedHandle: z.string().min(1).max(253) }
+  tool(
+    'get_video_plan',
+    '查看本机配置的视频分发清单、画幅、网页辅助或 API 状态。不会创建草稿。',
+    {},
+    read,
+    () => request('/video-plan'),
+  )
+  tool(
+    'prepare_video_drafts',
+    '按本机视频清单分平台保存草稿。只使用已有素材，不发布、不排期。同一批次重复提交请用同一个 batchId。',
+    {
+      batchId: z
+        .string()
+        .min(12)
+        .max(60)
+        .regex(/^[a-zA-Z0-9_-]+$/),
+      text: z.string().max(30000),
+      captions: z.record(id, z.string().max(30000)).optional(),
+      files: z
+        .object({ landscape: id.optional(), portrait: id.optional(), portraitCanvas: id.optional() })
+        .strict(),
+      channelIds: z.array(id).min(1).optional(),
+    },
+    { ...edit, destructiveHint: false, idempotentHint: true },
+    (args) => request('/video-drafts', 'POST', args),
+  )
+  tool(
+    'check_web_account',
+    '用 Chrome 官方网页核对已关联身份，不读取密码或平台令牌，不发帖。',
+    { channelId: id },
+    { ...edit, openWorldHint: true, destructiveHint: false },
+    ({ channelId }) => request('/web-accounts/' + channelId + '/check', 'POST', {}),
+  )
+  tool(
+    'prepare_web_post',
+    '为已授权的网页辅助发布核对账号并返回创作页和草稿素材。此工具不代为提交。发布前还需检查创作页账号和用户指令。',
+    webTarget,
+    { ...edit, openWorldHint: true, destructiveHint: false },
+    async ({ postId, channelId, updatedAt, expectedHandle }) => {
+      const data = await request('/posts/' + postId + '/web/' + channelId + '/prepare', 'POST', {
+        updatedAt,
+        expectedHandle,
+      })
+      return {
+        ...data,
+        media: data.media.map((m) => ({
+          ...m,
+          downloadUrl: api + '/media/' + encodeURIComponent(m.id) + '?download',
+        })),
+      }
+    },
+  )
+  tool(
+    'record_web_receipt',
+    '仅在平台确认发布成功并取得该账号真实作品链接后记录回执。不可将草稿链接、上传页或未确认结果登记为成功。',
+    { ...webTarget, url: z.string().url().max(2048), confirmed: z.literal(true) },
+    edit,
+    async ({ postId, channelId, ...body }) => ({
+      post: await request('/posts/' + postId + '/web/' + channelId + '/receipt', 'POST', body),
+    }),
+  )
+}
 await server.connect(new StdioServerTransport())

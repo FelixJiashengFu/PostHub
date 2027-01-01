@@ -1,3 +1,4 @@
+import { makeVideoPlan } from './video-plan.mjs'
 import express from 'express'
 import multer from 'multer'
 import { fileTypeFromFile } from 'file-type'
@@ -10,6 +11,8 @@ import { openStore } from './store.mjs'
 import { createQueue } from './queue.mjs'
 import { fetchMetrics } from './metrics.mjs'
 import { DeliveryError } from './providers/http.mjs'
+import { makeBlueskyOAuth, mountBluesky } from './bluesky-oauth.mjs'
+import { makeWebAccounts, webReceipt } from './web-accounts.mjs'
 import { makeDestinations } from './destinations.mjs'
 
 const webRoot = fileURLToPath(new URL('../dist', import.meta.url))
@@ -26,7 +29,7 @@ const fail = (message, status = 400) => {
 }
 const maxSize = 1024 ** 3
 
-export function createApp({ directory, destinations, port = 4783 }) {
+export function createApp({ directory, destinations, port = 4783, browser, blueskyOAuth }) {
   const root = resolve(directory)
   const uploads = join(root, 'media')
   const staging = join(root, 'incoming')
@@ -34,7 +37,16 @@ export function createApp({ directory, destinations, port = 4783 }) {
   for (const file of readdirSync(staging))
     if (/^[a-f0-9]{32}$/.test(file)) rmSync(join(staging, file), { force: true })
   const store = openStore(join(root, 'posthub.sqlite'))
-  const targets = destinations ?? makeDestinations(root)
+  const web = makeWebAccounts(root, browser)
+  const oauth = blueskyOAuth ?? makeBlueskyOAuth(root, port)
+  const targets = destinations ?? makeDestinations(root, oauth)
+  const channels = () => web.decorate(targets.list())
+  const epoch = randomUUID()
+  let generation = 0
+  const invalidate = () => {
+    generation++
+  }
+
   const resolveMedia = (id) => ({ ...store.getMedia(id), path: join(uploads, id) })
   const asPayload = (post) => ({ text: post.text, media: post.mediaIds.map(resolveMedia) })
   const queue = createQueue(store, async (id, post) => {
@@ -70,23 +82,126 @@ export function createApp({ directory, destinations, port = 4783 }) {
     next()
   })
   app.use(express.json({ limit: '160kb', strict: true }))
-  app.get('/api/health', (_req, res) => res.json({ app: 'PostHub', ready: true }))
-  app.get('/api/state', (_req, res) =>
-    res.json({ channels: targets.list(), posts: store.listPosts(), media: store.listMedia() }),
-  )
+  app.get('/api/health', (_req, res) => res.json({ app: 'PostHub', ready: true, version: '1.1.0' }))
+  let snapshot
+  app.get('/api/state', (req, res) => {
+    const version =
+      '"' +
+      epoch +
+      '-' +
+      generation +
+      '-' +
+      store.revision() +
+      '-' +
+      (oauth.handle() ? 'oauth' : 'local') +
+      '"'
+    res.set('ETag', version)
+    if (req.get('if-none-match') === version) return res.status(304).end()
+    if (snapshot?.version === version) return res.type('json').send(snapshot.body)
+    const body = JSON.stringify({ channels: channels(), posts: store.listPosts(), media: store.listMedia() })
+    snapshot = body.length < 12 * 1024 * 1024 ? { version, body } : null
+    res.type('json').send(body)
+  })
+  const videoPlan = makeVideoPlan(root, channels, store)
+  app.get('/api/video-plan', (_req, res) => res.json({ targets: videoPlan.list() }))
+  app.post('/api/video-drafts', (req, res) => res.json(videoPlan.create(req.body ?? {})))
+  app.get('/api/channels', (_req, res) => res.json({ channels: channels() }))
+  app.get('/api/posts/:id', (req, res) => res.json(store.getPost(req.params.id)))
+  for (const kind of ['posts', 'media'])
+    app.get('/api/' + kind, (req, res) => {
+      const { limit = '10', offset = '0', query, channelId, type, status } = req.query
+      if (
+        [limit, offset, query, channelId, type, status].some(
+          (x) => x !== undefined && (typeof x !== 'string' || x.length > 300),
+        ) ||
+        !/^\d{1,2}$/.test(limit) ||
+        Number(limit) < 1 ||
+        Number(limit) > 50 ||
+        !/^\d{1,9}$/.test(offset)
+      )
+        fail('分页参数无效。')
+      res.json(
+        store.page(kind, { limit: Number(limit), offset: Number(offset), query, channelId, type, status }),
+      )
+    })
+  const canBind = () => {
+    const c = targets.list().find((item) => item.id === 'bluesky')
+    return c && !c.connected && !c.fromEnv && !c.saved && !store.channelBusy('bluesky')
+  }
+  mountBluesky(app, oauth, canBind, invalidate)
+  app.delete('/api/connect/bluesky', async (req, res) => {
+    if (!req.get('origin')) fail('请在本地界面中设置。', 403)
+    if (store.channelBusy('bluesky')) fail('请先取消该渠道的排期或等待发送结束。', 409)
+    if (!oauth.handle()) fail('未找到授权。', 404)
+    try {
+      await oauth.disconnect()
+    } catch {
+      fail('已移除本地授权，请在平台检查授权状态。', 409)
+    } finally {
+      invalidate()
+    }
+    res.json({ ok: true })
+  })
+  app.post('/api/web-accounts/:id/check', async (req, res) => {
+    const link = req.body?.link === true
+    if (link && !req.get('origin')) fail('请在本地界面中设置。', 403)
+    const account = await web.verify(req.params.id, link)
+    invalidate()
+    res.json({ account })
+  })
+  app.delete('/api/web-accounts/:id', (req, res) => {
+    if (!req.get('origin')) fail('请在本地界面中设置。', 403)
+    web.unlink(req.params.id)
+    invalidate()
+    res.json({ ok: true })
+  })
+  app.post('/api/posts/:id/web/:channelId/prepare', async (req, res) => {
+    const { id, channelId } = req.params
+    function check() {
+      const post = store.getPost(id)
+      if (
+        post.status !== 'draft' ||
+        post.updatedAt !== req.body?.updatedAt ||
+        !post.deliveries.some((d) => d.channelId === channelId && d.status === 'pending')
+      )
+        fail('草稿或渠道已更改，请重新核对。', 409)
+      if (post.channelIds.some((target) => !web.account(target))) fail('请选择已关联的网页账号。')
+      if (!req.body?.expectedHandle || req.body.expectedHandle !== web.account(channelId)?.handle)
+        fail('作品账号与所关联的账号不一致。', 409)
+      return post
+    }
+    check()
+    const account = await web.verify(channelId)
+    invalidate()
+    const post = check()
+    const channel = channels().find((c) => c.id === channelId)
+    store.prepareWeb(post, channelId, account.handle)
+    res.json({
+      postId: id,
+      updatedAt: post.updatedAt,
+      channelId,
+      account,
+      composer: channel.webComposer,
+      text: post.text,
+      media: post.mediaIds.map((mediaId) => store.getMedia(mediaId)),
+      sent: false,
+    })
+  })
+  app.post('/api/posts/:id/web/:channelId/receipt', (req, res) => {
+    const { id, channelId } = req.params
+    const account = web.account(channelId)
+    if (!account || account.handle !== req.body?.expectedHandle || req.body?.confirmed !== true)
+      fail('请确认作品账号和发布结果。', 409)
+    const draft = store.getPost(id)
+    if (draft.channelIds.some((target) => !web.account(target))) fail('请选择已关联的网页账号。')
+    const url = webReceipt(channelId, req.body.url, account.handle)
+    res.json(store.recordWeb(id, req.body.updatedAt, channelId, url, account.handle))
+  })
   app.put('/api/channels/:id', (req, res) => {
     if (!req.get('origin')) fail('请在本地界面中设置。', 403)
     const id = req.params.id
-    if (
-      store
-        .listPosts()
-        .some(
-          (p) =>
-            ['scheduled', 'publishing', 'partial', 'failed'].includes(p.status) &&
-            p.deliveries.some((d) => d.channelId === id && ['publishing', 'pending'].includes(d.status)),
-        )
-    )
-      fail('请先取消该渠道的排期或等待发送结束。', 409)
+    if (store.channelBusy(id)) fail('请先取消该渠道的排期或等待发送结束。', 409)
+    invalidate()
     targets.configure(id, req.body?.values)
     res.json({ ok: true })
   })
@@ -96,7 +211,7 @@ export function createApp({ directory, destinations, port = 4783 }) {
     for (const values of [channelIds, mediaIds]) {
       if (
         !Array.isArray(values) ||
-        values.length > 12 ||
+        values.length > 20 ||
         values.some((i) => typeof i !== 'string' || i.length > 80) ||
         new Set(values).size !== values.length
       )
@@ -104,8 +219,12 @@ export function createApp({ directory, destinations, port = 4783 }) {
     }
     if (!text.trim() && !mediaIds.length) fail('请填写正文或添加素材。')
     if (mediaIds.length > 10) fail('每篇最多添加 10 份素材。')
-    if (!channelIds.every((id) => targets.list().some((c) => c.id === id))) fail('未知的发布渠道。')
-    const input = { text, channelIds, mediaIds, scheduledAt }
+    const choices = targets.list()
+    if (channelIds.length > 1 && channelIds.includes('local')) fail('本地试发不能和外部发布混用。')
+    if (!channelIds.every((id) => choices.some((c) => c.id === id))) fail('未知的发布渠道。')
+    const requestId = req.get('idempotency-key')
+    if (requestId && !/^[a-zA-Z0-9_-]{12,96}$/.test(requestId)) fail('提交编号无效。')
+    const input = { text, channelIds, mediaIds, scheduledAt, requestId }
     const payload = asPayload(input)
     if (scheduledAt !== null) {
       if (
@@ -129,12 +248,18 @@ export function createApp({ directory, destinations, port = 4783 }) {
     }
     const updated = req.get('x-posthub-draft-updated-at')
     if (req.params.id && updated !== undefined) {
-      const old = store.listPosts().find((p) => p.id === req.params.id)
+      let old
+      try {
+        old = store.getPost(req.params.id)
+      } catch (err) {
+        if (err.status !== 404) throw err
+      }
       if (!old || old.status !== 'draft' || updated !== old.updatedAt) fail('草稿已发生变化，请刷新。', 409)
     }
     const expected = req.get('if-unmodified-since-post')
     if (req.params.id && expected && expected !== store.getPost(req.params.id).updatedAt)
       fail('帖子已在其他窗口更改，请重新打开。', 409)
+    input.updatedAt = updated ?? expected
     const saved = store.savePost(input, req.params.id ?? null)
     res.status(req.params.id ? 200 : 201).json(saved)
     if (scheduledAt) setImmediate(tick)
@@ -223,7 +348,14 @@ export function createApp({ directory, destinations, port = 4783 }) {
     zip.end()
   })
   app.use('/api', (_req, res) => res.status(404).json({ error: '找不到此 API。' }))
-  app.use(express.static(webRoot))
+  app.use('/assets', express.static(join(webRoot, 'assets'), { maxAge: '1y', immutable: true }))
+  app.use(
+    express.static(webRoot, {
+      setHeaders(res, file) {
+        if (file.endsWith('/index.html')) res.set('Cache-Control', 'no-cache')
+      },
+    }),
+  )
   app.get('/', (_req, res) => res.status(503).send('请先运行 npm run build。'))
   app.use((err, _req, res, next) => {
     if (res.headersSent) return next(err)
@@ -233,7 +365,7 @@ export function createApp({ directory, destinations, port = 4783 }) {
         .json({ error: err.code === 'LIMIT_FILE_SIZE' ? '单个文件不能超过 1 GB。' : '请选择一个文件上传。' })
     if (err.type === 'entity.parse.failed' || err.type === 'entity.too.large')
       return res.status(400).json({ error: '请求格式或大小无效。' })
-    const known = [400, 403, 404, 409, 422].includes(err.status)
+    const known = [400, 403, 404, 409, 422].includes(err.status) && !err.code
     if (!known) console.error('PostHub 请求失败', err.code ?? err.name)
     res
       .status(known ? err.status : 500)

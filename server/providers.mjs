@@ -117,9 +117,9 @@ export function getChannels() {
   })
 }
 
-function check(service, env, { text, media }) {
+function check(service, env, { text, media }, oauth = false) {
   const { id, maxFiles } = service
-  required(label(service, env), '请检查渠道配置后再发布')
+  required(oauth || label(service, env), '请检查渠道配置后再发布')
   required(typeof text === 'string' && Array.isArray(media), '正文或素材格式无效')
   required(text.trim() || media.length, '请添加文案或素材')
   const max = id === 'telegram' && media.length ? 1024 : service.maxChars
@@ -178,4 +178,13 @@ export async function publish(channelId, post) {
       error instanceof DeliveryError ? error.message : '请求未完成，请检查网络、素材及平台记录后再重试'
     throw new DeliveryError(`${service.name} · ${reason}`)
   }
+}
+
+export function validateBlueskyOAuth(post) {
+  check(
+    services.find((s) => s.id === 'bluesky'),
+    {},
+    post,
+    true,
+  )
 }

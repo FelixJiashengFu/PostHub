@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import * as core from './providers.mjs'
 import * as social from './social.mjs'
+import { webOnly } from './web-accounts.mjs'
 
 const fields = {
   x: ['X_USER_TOKEN'],
@@ -66,7 +67,7 @@ function validateValues(id, values) {
   return result
 }
 
-export function makeDestinations(root) {
+export function makeDestinations(root, oauth) {
   const path = join(root, 'channels.json')
   let saved = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {}
   const ids = Object.keys(fields)
@@ -75,6 +76,7 @@ export function makeDestinations(root) {
   for (const id of ids) {
     if (saved[id] && !fromEnv.has(id)) Object.assign(process.env, validateValues(id, saved[id]))
   }
+  const oauthActive = () => oauth?.handle() && !fromEnv.has('bluesky') && !saved.bluesky
   return {
     list() {
       const all = [...core.getChannels(), ...social.getChannels()]
@@ -85,11 +87,16 @@ export function makeDestinations(root) {
           fields: fields[id],
           fromEnv: fromEnv.has(id),
           saved: !!saved[id],
+          ...(id === 'bluesky' && oauthActive()
+            ? { oauth: true, connected: true, handle: '@' + oauth.handle() }
+            : {}),
         })),
+        ...webOnly,
       ]
     },
     configure(id, values) {
       if (!Object.hasOwn(fields, id)) bad('没有这个渠道。')
+      if (id === 'bluesky' && oauthActive()) bad('请先解除 Bluesky 授权。')
       if (fromEnv.has(id)) bad('此渠道由环境变量管理。')
       const next = { ...saved }
       if (values === null) delete next[id]
@@ -102,10 +109,13 @@ export function makeDestinations(root) {
       if (saved[id]) Object.assign(process.env, saved[id])
     },
     validate(id, data) {
+      if (webOnly.some((item) => item.id === id)) bad('此渠道需要通过网页辅助发布。')
+      if (id === 'bluesky' && oauthActive()) return core.validateBlueskyOAuth(data)
       if (id !== 'local') apiFor(id).validate(id, data)
     },
     async publish(id, data) {
       if (id === 'local') return { remoteId: 'local-' + randomUUID() }
+      if (id === 'bluesky' && oauthActive()) return oauth.publish(data)
       return apiFor(id).publish(id, data)
     },
   }

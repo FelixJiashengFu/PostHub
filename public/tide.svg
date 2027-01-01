@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="280" height="900" viewBox="0 0 280 900" preserveAspectRatio="none">
+<defs>
+ <linearGradient id="background" x1="0" y1="1" x2="0.55" y2="0"><stop stop-color="#8eb9ff"/><stop offset=".34" stop-color="#daeaff"/><stop offset=".66" stop-color="#e9f4ff"/><stop offset="1" stop-color="#cbedff"/></linearGradient>
+ <linearGradient id="daylight" x2="1" y2=".45"><stop stop-color="#e6fcff"/><stop offset=".52" stop-color="#a0cbff"/><stop offset="1" stop-color="#849ef8"/></linearGradient>
+ <linearGradient id="swell" x1=".3" y1=".2" x2=".7" y2="1"><stop stop-color="#9bdfed"/><stop offset=".44" stop-color="#8abdf9"/><stop offset="1" stop-color="#4c76ee"/></linearGradient>
+ <linearGradient id="light" x1="0" y1="0" x2=".5" y2="1"><stop stop-color="#fff"/><stop offset=".62" stop-color="#8be1f3"/><stop offset="1" stop-color="#6cafed"/></linearGradient>
+ <linearGradient id="reflected" x2="1" y2="1"><stop stop-color="#bab9ff"/><stop offset=".6" stop-color="#b3d5ff"/><stop offset="1" stop-color="#e5f8ff"/></linearGradient>
+</defs>
+<path d="M0 0H280V900H0Z" fill="url(#background)"/>
+<path d="M0 0H280V64C210 73 201 177 124 168S27 250 0 257Z" fill="url(#daylight)" opacity=".59"/>
+<path d="M0 0H256C166 19 148 122 93 132C34 142 28 170 0 180Z" fill="#ecfdff" opacity=".65"/>
+<path d="M0 0H146Q46 40 0 113Z" fill="#bedaff"/>
+<path d="M0 396C83 580 154 423 280 639V900H0Z" fill="url(#reflected)" opacity=".66"/>
+<path d="M0 599C100 695 164 431 280 497V900H0Z" fill="url(#light)"/>
+<path d="M0 583C62 670 201 542 280 568V900H0Z" fill="url(#swell)"/>
+<path d="M0 784C135 777 143 563 280 544V900H0Z" fill="url(#reflected)"/>
+<path d="M0 756C74 713 78 866 280 652V900H0Z" fill="url(#light)" opacity=".72"/>
+<path d="M0 875C107 897 140 664 280 693V900H0Z" fill="#c1dafa" opacity=".75"/>
+</svg>

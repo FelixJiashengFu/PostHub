@@ -1,0 +1,12 @@
+[
+  { "channelId": "x", "variant": "landscape" },
+  { "channelId": "bluesky", "variant": "landscape" },
+  { "channelId": "bilibili", "variant": "landscape" },
+  { "channelId": "douyin", "variant": "portrait" },
+  { "channelId": "tiktok", "variant": "portrait" },
+  { "channelId": "instagram", "variant": "portrait" },
+  { "channelId": "xiaohongshu", "variant": "landscape" },
+  { "channelId": "xiaohongshu", "variant": "portrait" },
+  { "channelId": "wechat", "variant": "portraitCanvas" },
+  { "channelId": "wechat", "variant": "portrait" }
+]

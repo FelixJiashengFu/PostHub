@@ -1,6 +1,9 @@
-import { useState } from 'react'
+import { WebSettings, BlueskyLogin, WebAction } from './WebAccounts'
+import { t, message } from './i18n'
+import { useState, useMemo, useEffect, useDeferredValue } from 'react'
 import {
   ArrowUpRight,
+  Globe2,
   BookOpen,
   Check,
   ChevronRight,
@@ -59,7 +62,7 @@ function Searchbox({
         onChange={(e) => set(e.target.value)}
       />
       {value && (
-        <button aria-label="清空搜索" onClick={() => set('')}>
+        <button aria-label={t('清空搜索', 'Clear search')} onClick={() => set('')}>
           <X size={14} />
         </button>
       )}
@@ -74,7 +77,7 @@ function Blank({ text, start }: { text: string; start?: () => void }) {
       {start && (
         <button className="primary" onClick={start}>
           <Plus size={16} />
-          新建帖子
+          {t('新建帖子', 'New post')}
         </button>
       )}
     </div>
@@ -105,52 +108,78 @@ export function History({
   const [filter, set] = useState(drafts ? 'draft' : 'all')
   const [query, search] = useState('')
   const [channel, select] = useState('')
-  const posts = state.posts.filter(
-    (p) =>
-      (filter === 'all' ||
-        p.status === filter ||
-        (filter === 'failed' && p.status === 'partial') ||
-        (filter === 'scheduled' && p.status === 'publishing')) &&
-      (!channel || p.channelIds.includes(channel)) &&
-      p.text.toLowerCase().includes(query.trim().toLowerCase()),
+  const [limit, load] = useState(40)
+  const needle = useDeferredValue(query.trim().toLowerCase())
+  useEffect(() => load(40), [needle, channel, filter])
+  const mediaById = useMemo(() => new Map(state.media.map((m) => [m.id, m])), [state.media])
+  const posts = useMemo(
+    () =>
+      state.posts.filter(
+        (p) =>
+          (filter === 'all' ||
+            p.status === filter ||
+            (filter === 'failed' && p.status === 'partial') ||
+            (filter === 'scheduled' && p.status === 'publishing')) &&
+          (!channel || p.channelIds.includes(channel)) &&
+          (!needle || p.text.toLowerCase().includes(needle)),
+      ),
+    [state.posts, channel, filter, needle],
   )
   return (
     <section className="card panel">
       <div className="toolbar">
         {tabs(
-          { all: '全部', draft: '草稿', scheduled: '待发布', published: '已发布', failed: '失败' },
+          {
+            all: t('全部', 'All'),
+            draft: t('草稿', 'Drafts'),
+            scheduled: t('待发布', 'Scheduled'),
+            published: t('已发布', 'Published'),
+            failed: t('失败', 'Failed'),
+          },
           filter,
           set,
         )}
         <div className="row filters">
-          <select aria-label="筛选渠道" value={channel} onChange={(e) => select(e.target.value)}>
-            <option value="">所有渠道</option>
+          <select
+            aria-label={t('筛选渠道', 'Filter channels')}
+            value={channel}
+            onChange={(e) => select(e.target.value)}
+          >
+            <option value="">{t('所有渠道', 'All channels')}</option>
             {state.channels.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
             ))}
           </select>
-          <Searchbox placeholder="搜索帖子" value={query} set={search} />
+          <Searchbox placeholder={t('搜索帖子', 'Search posts')} value={query} set={search} />
         </div>
       </div>
       {!posts.length ? (
         <Blank
           text={
-            channel || query ? '没有匹配的帖子' : filter === 'draft' ? '草稿箱还是空的' : '这里还没有帖子'
+            channel || query
+              ? t('没有匹配的帖子', 'No matching posts')
+              : filter === 'draft'
+                ? t('草稿箱还是空的', 'No drafts yet')
+                : t('这里还没有帖子', 'No posts here yet')
           }
           start={!query && !channel && filter !== 'failed' ? start : undefined}
         />
       ) : (
-        posts.map((p) => {
-          const media = state.media.find((m) => m.id === p.mediaIds[0])
+        posts.slice(0, limit).map((p) => {
+          const media = mediaById.get(p.mediaIds[0])
           return (
             <button className="postRow" key={p.id} onClick={() => open(p)}>
               <span className="square">{media ? <Asset media={media} /> : <FileText size={21} />}</span>
               <span className="excerpt">
-                <b>{p.text || media?.name || '无文字内容'}</b>
+                <b>{p.text.slice(0, 300) || media?.name || t('无文字内容', 'Media only')}</b>
                 <small>
-                  {p.status === 'draft' ? '上次编辑 ' : p.status === 'scheduled' ? '计划于 ' : ''}
+                  {p.status === 'draft'
+                    ? t('上次编辑 ', 'Edited ')
+                    : p.status === 'scheduled'
+                      ? t('计划于 ', 'Scheduled for ')
+                      : ''}
                   {dateText(p.scheduledAt || p.updatedAt)}
                 </small>
               </span>
@@ -162,13 +191,22 @@ export function History({
               </span>
               <span className={'tag ' + p.status}>
                 {p.status === 'published' && p.channelIds.length === 1 && p.channelIds[0] === 'local'
-                  ? '已试发'
-                  : statuses[p.status]}
+                  ? t('已试发', 'Tested')
+                  : p.status === 'draft' && p.deliveries.some((d) => d.status === 'published')
+                    ? t('部分已发', 'In progress')
+                    : statuses[p.status]}
               </span>
               <ChevronRight size={17} />
             </button>
           )
         })
+      )}
+      {posts.length > limit && (
+        <div className="libraryMore">
+          <button className="btn" onClick={() => load((l) => l + 40)}>
+            {t('显示更多', 'Show more')} · {limit}/{posts.length}
+          </button>
+        </div>
       )}
     </section>
   )
@@ -190,12 +228,21 @@ function Engagement({ id, channel }: { id: string; channel: string }) {
       wait(false)
     }
   }
-  const labels = { views: '浏览', likes: '喜欢', comments: '评论', shares: '转发' }
+  const labels = {
+    views: t('浏览', 'Views'),
+    likes: t('喜欢', 'Likes'),
+    comments: t('评论', 'Comments'),
+    shares: t('转发', 'Shares'),
+  }
   return (
     <div className="engagement">
       <button className="link" disabled={loading} onClick={read}>
         <RefreshCw size={13} />
-        {loading ? '正在查询…' : data ? '刷新数据' : '查看互动数据'}
+        {loading
+          ? t('正在查询…', 'Checking…')
+          : data
+            ? t('刷新数据', 'Refresh stats')
+            : t('查看互动数据', 'View engagement')}
       </button>
       {error && <small className="red">{error}</small>}
       {data && (
@@ -210,7 +257,9 @@ function Engagement({ id, channel }: { id: string; channel: string }) {
                 ),
             )}
           </div>
-          <small>更新于 {dateText(data.checkedAt)}</small>
+          <small>
+            {t('更新于', 'Updated ')} {dateText(data.checkedAt)}
+          </small>
         </>
       )}
     </div>
@@ -218,23 +267,28 @@ function Engagement({ id, channel }: { id: string; channel: string }) {
 }
 export function PostDetails({
   post,
+  changed,
   state,
   action,
   close,
   notify,
 }: {
   post: Post
+  changed: () => Promise<void>
   state: State
   action: (p: Post, a: 'edit' | 'copy' | 'delete' | 'retry' | 'cancel') => void
   close: () => void
   notify: Notice
 }) {
   const { status, mediaIds, text } = post
+  const webReady =
+    status === 'draft' && post.channelIds.every((id) => state.channels.find((c) => c.id === id)?.webAccount)
+  const hasReceipt = post.deliveries.some((d) => d.status === 'published')
   return (
-    <Modal title={statuses[status] + ' · 帖子详情'} close={close} wide>
+    <Modal title={statuses[status] + t(' · 帖子详情', ' · Post details')} close={close} wide>
       <div className="row between">
         <small>
-          {post.scheduledAt ? '发布计划 ' : '最后修改 '}
+          {post.scheduledAt ? t('发布计划 ', 'Scheduled ') : t('最后修改 ', 'Edited ')}
           {dateText(post.scheduledAt || post.updatedAt)}
         </small>
         <button
@@ -243,14 +297,14 @@ export function PostDetails({
           onClick={async () => {
             try {
               await navigator.clipboard.writeText(text)
-              notify('文案已复制')
+              notify(t('文案已复制', 'Text copied'))
             } catch {
-              notify('复制失败，请手动选择正文。', true)
+              notify(t('复制失败，请手动选择正文。', 'Select the text and copy it manually.'), true)
             }
           }}
         >
           <Copy size={15} />
-          复制文案
+          {t('复制文案', 'Copy text')}
         </button>
       </div>
       {text && <div className="detailText">{text}</div>}
@@ -264,7 +318,7 @@ export function PostDetails({
                   <Asset media={media} controls />
                   <a className="link" href={mediaUrl(id) + '?download'}>
                     <Download size={13} />
-                    下载素材
+                    {t('下载素材', 'Download')}
                   </a>
                 </div>
               )
@@ -279,36 +333,51 @@ export function PostDetails({
           <span>
             {d.status === 'pending'
               ? status === 'draft'
-                ? '尚未排期'
-                : '等待发送'
+                ? t('尚未排期', 'Unscheduled')
+                : t('等待发送', 'Queued')
               : d.status === 'published' && d.channelId === 'local'
-                ? '试发成功 · 仅本机'
+                ? t('试发成功 · 仅本机', 'Test completed locally')
                 : statuses[d.status]}
           </span>
           {d.url && /^https:\/\//.test(d.url) && (
             <a className="link" href={d.url} target="_blank" rel="noreferrer">
-              查看原帖
+              {t('查看原帖', 'View post')}
               <ExternalLink size={14} />
             </a>
           )}
           {d.publishedAt && <small>{dateText(d.publishedAt)}</small>}
-          {d.error && <small className="red">{d.error}</small>}
-          {d.status === 'published' && ['bluesky', 'youtube', 'mastodon'].includes(d.channelId) && (
-            <Engagement id={post.id} channel={d.channelId} />
+          {d.error && <small className="red">{message(d.error)}</small>}
+          {webReady && d.status === 'pending' && (
+            <WebAction
+              post={post}
+              channel={state.channels.find((c) => c.id === d.channelId)!}
+              changed={changed}
+              notify={notify}
+            />
           )}
+          {d.status === 'published' &&
+            d.remoteId &&
+            ['bluesky', 'youtube', 'mastodon'].includes(d.channelId) && (
+              <Engagement id={post.id} channel={d.channelId} />
+            )}
         </div>
       ))}
       <details className="manual">
-        <summary>手动发布到其他平台</summary>
-        <p>复制文案，下载素材，再打开对应平台上传并确认。PostHub 不会自动发送到以下平台。</p>
+        <summary>{t('手动发布到其他平台', 'Post manually on other platforms')}</summary>
+        <p>
+          {t(
+            '复制文案，下载素材，再打开对应平台上传并确认。PostHub 不会自动发送到以下平台。',
+            'Copy your text and download your files. Open a creator portal to upload and publish them there.',
+          )}
+        </p>
         <Manual />
       </details>
       <div className="actions wrap">
         {!['scheduled', 'publishing'].includes(status) && (
           <button
             className="icon red left"
-            aria-label="删除本地记录"
-            title="删除本地记录"
+            aria-label={t('删除本地记录', 'Delete local record')}
+            title={t('删除本地记录', 'Delete local record')}
             onClick={() => action(post, 'delete')}
           >
             <Trash2 size={17} />
@@ -316,29 +385,29 @@ export function PostDetails({
         )}
         <a className="btn" href={'/api/posts/' + post.id + '/export'}>
           <Download size={16} />
-          导出 ZIP
+          {t('导出 ZIP', 'Export ZIP')}
         </a>
         {status === 'scheduled' && (
           <button className="btn" onClick={() => action(post, 'cancel')}>
             <Clock size={15} />
-            取消排期
+            {t('取消排期', 'Unschedule')}
           </button>
         )}
         {['partial', 'failed'].includes(status) && (
           <button className="btn" onClick={() => action(post, 'retry')}>
             <RefreshCw size={15} />
-            重试失败项
+            {t('重试失败项', 'Retry failed')}
           </button>
         )}
-        {['draft', 'scheduled'].includes(status) ? (
+        {['draft', 'scheduled'].includes(status) && !hasReceipt ? (
           <button className="primary" onClick={() => action(post, 'edit')}>
             <Pencil size={15} />
-            编辑帖子
+            {t('编辑帖子', 'Edit post')}
           </button>
         ) : (
           <button className="primary" onClick={() => action(post, 'copy')}>
             <Copy size={15} />
-            复制为新帖
+            {t('复制为新帖', 'Duplicate')}
           </button>
         )}
       </div>
@@ -362,23 +431,29 @@ export function Library({
   const [filter, set] = useState('all')
   const [q, search] = useState('')
   const [current, show] = useState<Media>()
+  const [limit, load] = useState(36)
+  const needle = useDeferredValue(q.trim().toLowerCase())
+  useEffect(() => load(36), [filter, needle])
   const files = media.filter(
     (m) =>
-      (filter === 'all' || m.mime.startsWith(filter)) &&
-      m.name.toLowerCase().includes(q.trim().toLowerCase()),
+      (filter === 'all' || m.mime.startsWith(filter)) && (!needle || m.name.toLowerCase().includes(needle)),
   )
   return (
     <section className="card panel">
       <div className="toolbar">
-        {tabs({ all: '全部素材', image: '图片', video: '视频' }, filter, set)}
+        {tabs(
+          { all: t('全部素材', 'All media'), image: t('图片', 'Images'), video: t('视频', 'Videos') },
+          filter,
+          set,
+        )}
         <div className="row filters">
-          <Searchbox placeholder="搜索文件名" value={q} set={search} />
+          <Searchbox placeholder={t('搜索文件名', 'Search files')} value={q} set={search} />
           <Drop compact add={add} busy={uploading} />
         </div>
       </div>
       {files.length ? (
         <div className="collection">
-          {files.map((m) => (
+          {files.slice(0, limit).map((m) => (
             <button className="tile" key={m.id} onClick={() => show(m)}>
               <Asset media={m} />
               <b>{m.name}</b>
@@ -389,12 +464,19 @@ export function Library({
           ))}
         </div>
       ) : q || filter !== 'all' ? (
-        <Blank text="没有匹配的素材" />
+        <Blank text={t('没有匹配的素材', 'No matching files')} />
       ) : (
         <div className="blank">
           <ImageIcon size={28} />
-          <h3>上传第一份素材</h3>
+          <h3>{t('上传第一份素材', 'Upload your first file')}</h3>
           <Drop add={add} busy={uploading} />
+        </div>
+      )}
+      {files.length > limit && (
+        <div className="libraryMore">
+          <button className="btn" onClick={() => load((l) => l + 36)}>
+            {t('显示更多', 'Show more')} · {limit}/{files.length}
+          </button>
         </div>
       )}
       {current && (
@@ -408,7 +490,7 @@ export function Library({
           <div className="actions wrap">
             <button
               className="icon red left"
-              aria-label="删除素材"
+              aria-label={t('删除素材', 'Delete file')}
               onClick={() => {
                 show(undefined)
                 remove(current)
@@ -418,7 +500,7 @@ export function Library({
             </button>
             <a className="btn" href={mediaUrl(current.id) + '?download'}>
               <Download size={16} />
-              下载
+              {t('下载', 'Download')}
             </a>
             <button
               className="primary"
@@ -428,7 +510,7 @@ export function Library({
               }}
             >
               <Plus size={16} />
-              用于新帖
+              {t('用于新帖', 'Use in post')}
             </button>
           </div>
         </Modal>
@@ -440,7 +522,7 @@ export function Library({
 function Manual() {
   return (
     <div className="manualLinks">
-      {manual.map(([id, name, url]) => (
+      {manual().map(([id, name, url]) => (
         <a className="btn" href={url} rel="noreferrer" target="_blank" key={id}>
           <Logo id={id} size={22} />
           {name}
@@ -469,7 +551,14 @@ export function Accounts({
     try {
       await api('/channels/' + current.id, 'PUT', { values })
       show(undefined)
-      notify(values ? '配置已保存，实际权限将在发布时检查。' : '本地配置已移除')
+      notify(
+        values
+          ? t(
+              '配置已保存，实际权限将在发布时检查。',
+              'Settings saved. Permissions are checked when you post.',
+            )
+          : t('本地配置已移除', 'Local settings removed'),
+      )
       await changed()
     } catch (e) {
       notify(errorText(e), true)
@@ -481,8 +570,21 @@ export function Accounts({
     <>
       <section className="card panel">
         <div className="summary">
-          <h2>自动发布</h2>
-          <p>每个平台可配置一个账号。状态表示本机已填写配置，实际授权由平台在发送时检查。</p>
+          <h2>{t('账号与发布方式', 'Accounts and publishing')}</h2>
+          <p>
+            {t(
+              '网页关联用于核对浏览器身份。自动发布需要平台 API 授权，实际权限在发送时检查。',
+              'A browser link verifies your signed-in profile. Automatic posting requires API access, checked when you send.',
+            )}
+          </p>
+          <div className="approach">
+            <span>
+              {t('自动发布', 'Automatic')} · {channels.filter((c) => c.connected && c.id !== 'local').length}
+            </span>
+            <span>
+              {t('已关联网页账号', 'Browser profiles')} · {channels.filter((c) => c.webAccount).length}
+            </span>
+          </div>
         </div>
         {channels.map((c) => (
           <div className="account" key={c.id}>
@@ -490,16 +592,26 @@ export function Accounts({
             <div>
               <b>{c.name}</b>
               <small>{c.description}</small>
+              {c.webAccount && (
+                <small className="webHandle">
+                  <Globe2 size={13} />
+                  {c.webAccount.handle} · {t('上次核对', 'Checked')} {dateText(c.webAccount.checkedAt)}
+                </small>
+              )}
             </div>
-            {c.connected ? (
-              <span className="configured">
-                <Check size={15} />
-                {c.id === 'local' ? '可用' : c.handle || '已配置'}
-              </span>
-            ) : (
-              <small>未配置</small>
-            )}
-            {c.fields ? (
+            <div className="accountStatus">
+              {c.connected ? (
+                <span className="configured">
+                  <Check size={15} />
+                  {c.id === 'local' ? t('可用', 'Available') : c.handle || t('已配置', 'Configured')}
+                </span>
+              ) : c.webAccount ? (
+                <small className="webTag">{t('网页已关联', 'Browser linked')}</small>
+              ) : (
+                <small>{t('未配置', 'Not configured')}</small>
+              )}
+            </div>
+            {c.fields || c.webHome ? (
               <button
                 className="btn"
                 onClick={() => {
@@ -507,7 +619,7 @@ export function Accounts({
                   show(c)
                 }}
               >
-                {c.connected ? '管理' : '配置'}
+                {c.connected || c.webAccount ? t('管理', 'Manage') : t('配置', 'Set up')}
               </button>
             ) : (
               <div />
@@ -516,92 +628,130 @@ export function Accounts({
         ))}
       </section>
       <section className="card summary manualCard">
-        <h2>手动发布</h2>
-        <p>在帖子详情中复制文案、导出 ZIP，前往以下创作中心自行上传和发布。</p>
+        <h2>{t('手动发布', 'Manual publishing')}</h2>
+        <p>
+          {t(
+            '在帖子详情中复制文案、导出 ZIP，前往以下创作中心自行上传和发布。',
+            'Copy your text and export the ZIP from post details, then finish posting in a creator portal.',
+          )}
+        </p>
         <Manual />
       </section>
       {current && (
-        <Modal title={current.name + ' · 渠道设置'} close={() => !busy && show(undefined)}>
+        <Modal
+          title={current.name + t(' · 渠道设置', ' · Channel settings')}
+          close={() => !busy && show(undefined)}
+        >
           <p>{current.description}</p>
-          <a
-            className="link"
-            target="_blank"
-            rel="noreferrer"
-            href={
-              docs +
-              (['instagram', 'facebook', 'threads', 'linkedin', 'pinterest'].includes(current.id)
-                ? 'social'
-                : 'connections') +
-              '.md'
-            }
-          >
-            <BookOpen size={15} />
-            查看平台配置指南
-            <ArrowUpRight size={14} />
-          </a>
-          {current.fromEnv ? (
-            <p>这个渠道由环境变量管理，请在本机更新环境变量并重启服务。</p>
-          ) : clear ? (
+          {current.webHome && (
+            <WebSettings channel={current} changed={changed} notify={notify} close={() => show(undefined)} />
+          )}
+          {current.id === 'bluesky' && !current.fromEnv && !current.saved && (
+            <BlueskyLogin channel={current} changed={changed} notify={notify} close={() => show(undefined)} />
+          )}
+          {current.fields && !current.oauth && (
             <>
-              <p>确认从本机移除 {current.name} 配置？此操作不会撤销平台侧授权。</p>
-              <div className="actions">
-                <button className="btn" onClick={() => setClear(false)}>
-                  取消
-                </button>
-                <button className="danger" disabled={busy} onClick={() => configure(null)}>
-                  确认移除
-                </button>
-              </div>
-            </>
-          ) : (
-            <form
-              autoComplete="off"
-              onSubmit={(e) => {
-                e.preventDefault()
-                configure(Object.fromEntries(new FormData(e.currentTarget)))
-              }}
-            >
-              {current.fields?.map((field) => (
-                <label key={field}>
-                  {field}
-                  {field === 'YOUTUBE_PRIVACY_STATUS' ? (
-                    <select name={field}>
-                      <option value="private">私享</option>
-                      <option value="unlisted">不公开列出</option>
-                      <option value="public">公开</option>
-                    </select>
-                  ) : (
-                    <input
-                      type={/PASSWORD|TOKEN|SECRET/.test(field) ? 'password' : 'text'}
-                      autoComplete="off"
-                      name={field}
-                      maxLength={8000}
-                      required
-                    />
+              {current.id !== 'bluesky' && (
+                <>
+                  <div className="authDivider" />
+                  <h3>{t('自动发布配置', 'Automatic publishing')}</h3>
+                </>
+              )}
+
+              <a
+                className="link"
+                target="_blank"
+                rel="noreferrer"
+                href={
+                  docs +
+                  (['instagram', 'facebook', 'threads', 'linkedin', 'pinterest'].includes(current.id)
+                    ? 'social'
+                    : 'connections') +
+                  '.md'
+                }
+              >
+                <BookOpen size={15} />
+                {t('查看平台配置指南', 'View setup guide')}
+                <ArrowUpRight size={14} />
+              </a>
+              {current.fromEnv ? (
+                <p>
+                  {t(
+                    '这个渠道由环境变量管理，请在本机更新环境变量并重启服务。',
+                    'This channel uses environment variables. Update them locally and restart PostHub.',
                   )}
-                </label>
-              ))}
-              <p className="hint">
-                <KeyRound size={16} />
-                配置以明文存入本机数据目录的 channels.json，权限
-                0600。请只在个人设备上使用。保存会替换该渠道全部配置。
-              </p>
-              <div className="actions">
-                {current.saved && (
-                  <button
-                    type="button"
-                    className="btn red left"
-                    disabled={busy}
-                    onClick={() => setClear(true)}
-                  >
-                    移除配置
-                  </button>
-                )}
-                <button className="primary" disabled={busy}>
-                  保存配置
-                </button>
-              </div>
-            </form>
+                </p>
+              ) : clear ? (
+                <>
+                  <p>
+                    {t('确认从本机移除', 'Remove local settings for ')} {current.name}{' '}
+                    {t(
+                      '配置？此操作不会撤销平台侧授权。',
+                      '? This will keep the platform authorization in place.',
+                    )}
+                  </p>
+                  <div className="actions">
+                    <button className="btn" onClick={() => setClear(false)}>
+                      {t('取消', 'Cancel')}
+                    </button>
+                    <button className="danger" disabled={busy} onClick={() => configure(null)}>
+                      {t('确认移除', 'Remove')}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <form
+                  autoComplete="off"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    configure(Object.fromEntries(new FormData(e.currentTarget)))
+                  }}
+                >
+                  {current.fields?.map((field) => (
+                    <label key={field}>
+                      {field}
+                      {field === 'YOUTUBE_PRIVACY_STATUS' ? (
+                        <select name={field}>
+                          <option value="private">{t('私享', 'Private')}</option>
+                          <option value="unlisted">{t('不公开列出', 'Unlisted')}</option>
+                          <option value="public">{t('公开', 'Public')}</option>
+                        </select>
+                      ) : (
+                        <input
+                          type={/PASSWORD|TOKEN|SECRET/.test(field) ? 'password' : 'text'}
+                          autoComplete="off"
+                          name={field}
+                          maxLength={8000}
+                          required
+                        />
+                      )}
+                    </label>
+                  ))}
+                  <p className="hint">
+                    <KeyRound size={16} />
+                    {t(
+                      '配置以明文存入本机数据目录的 channels.json，权限 0600。请只在个人设备上使用。保存会替换该渠道全部配置。',
+                      'PostHub stores these values in plain text in channels.json with mode 0600. Use a personal device. Saving replaces all settings for this channel.',
+                    )}
+                  </p>
+                  <div className="actions">
+                    {current.saved && (
+                      <button
+                        type="button"
+                        className="btn red left"
+                        disabled={busy}
+                        onClick={() => setClear(true)}
+                      >
+                        {t('移除配置', 'Remove settings')}
+                      </button>
+                    )}
+                    <button className="primary" disabled={busy}>
+                      {t('保存配置', 'Save settings')}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </>
           )}
         </Modal>
       )}
@@ -613,46 +763,59 @@ export function Guide() {
     <section className="card guide">
       <h2>
         <CloudOff />
-        先在本机试发
+        {t('先在本机试发', 'Start with a local test')}
       </h2>
       <p>
-        选择「本地试发」，写下内容，或在预览中点「使用此图」。确认后，打开「全部帖子」查看试发记录。示例配图只在手动添加后才会随帖发布。
+        {t(
+          '选择「本地试发」，写下内容，或在预览中点「使用此图」。确认后，打开「全部帖子」查看试发记录。示例配图只在手动添加后才会随帖发布。',
+          'Choose Local test and enter some text. Click Use image to attach the sample. Confirm your test and check the result in All posts. Nothing is sent to a social network.',
+        )}
       </p>
       <h2>
         <KeyRound />
-        配置社交账号
+        {t('配置社交账号', 'Connect social accounts')}
       </h2>
       <p>
-        在「渠道管理」按平台填写自己的凭据，或在项目目录中设置 .env 后重启服务。配置不会从 HubPost
-        迁移。每个渠道的素材类型、字数限制和可见性可能不同。
+        {t(
+          '在「渠道管理」按平台填写自己的凭据，或在项目目录中设置 .env 后重启服务。配置不会从 HubPost 迁移。每个渠道的素材类型、字数限制和可见性可能不同。',
+          'Configure each platform in Channels or set environment variables and restart PostHub. Accounts are independent of HubPost. Media types, character limits and visibility vary by channel.',
+        )}
       </p>
       <h2>
         <Clock />
-        安排多平台发布
+        {t('安排多平台发布', 'Schedule across platforms')}
       </h2>
       <p>
-        选择多个渠道，上传素材，在编辑器底部选择时间并确认发布。也可以点击「发布日历」中的未来日期创作。排期按浏览器本地时区设置，保存在本机。关闭网页后服务仍能执行，电脑睡眠或服务关闭期间的任务会在恢复后补发。
+        {t(
+          '选择多个渠道，上传素材，在编辑器底部选择时间并确认发布。也可以点击「发布日历」中的未来日期创作。排期按浏览器本地时区设置，保存在本机。关闭网页后服务仍能执行，电脑睡眠或服务关闭期间的任务会在恢复后补发。',
+          'Choose channels, attach media, and set a time at the bottom of the editor. You can also pick a date on the calendar. PostHub uses your browser’s time zone. You can close the tab while the server runs. If the computer sleeps, overdue posts are sent when it wakes.',
+        )}
       </p>
       <h2>
         <RefreshCw />
-        检查结果
+        {t('检查结果', 'Check delivery')}
       </h2>
       <p>
-        在帖子详情中逐个检查渠道。若网络中断，先查看平台上是否已发出，以免重复发送。失败项可以单独重试。删除本机记录不会撤回已发送的帖子。
+        {t(
+          '在帖子详情中逐个检查渠道。若网络中断，先查看平台上是否已发出，以免重复发送。失败项可以单独重试。删除本机记录不会撤回已发送的帖子。',
+          'Check each channel in post details. After a connection loss, check the platform before retrying to avoid duplicates. Deleting a local record leaves published posts online.',
+        )}
       </p>
       <h2>
         <Link2 />
-        使用 AI 助手
+        {t('使用 AI 助手', 'Use an AI assistant')}
       </h2>
       <p>
-        可选的 MCP 服务支持通过 Codex
-        等客户端查询帖子和管理草稿。排期和发布工具默认关闭。请只给可信客户端访问权限。
+        {t(
+          '通过 MCP 使用 Codex 核对浏览器账号、准备多平台草稿，或查看已发布内容。网页辅助模式会先核对当前账号。只有拿到真实作品链接后，才能将网页发布登记为成功。',
+          'Connect Codex via MCP to check profiles, prepare drafts and review posts. Browser posting checks your signed-in profile first. Only record success after the platform provides a published URL.',
+        )}
       </p>
       <div className="manualLinks">
         {[
-          ['连接账号', 'connections'],
-          ['更多平台', 'social'],
-          ['MCP 设置', 'mcp'],
+          [t('连接账号', 'Accounts'), 'connections'],
+          [t('更多平台', 'More platforms'), 'social'],
+          [t('MCP 设置', 'MCP setup'), 'mcp'],
         ].map(([label, page]) => (
           <a className="btn" href={docs + page + '.md'} target="_blank" rel="noreferrer" key={page}>
             {label}

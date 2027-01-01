@@ -27,10 +27,24 @@ server.on('error', (err) => {
   process.exitCode = 1
 })
 server.listen(port, '127.0.0.1', () => {
-  const { app, queue, tick } = createApp({ directory, port })
+  const { app, queue, tick, store } = createApp({ directory, port })
   server.on('request', app)
   queue.recover()
   tick()
-  setInterval(tick, 5000).unref()
+  const timer = setInterval(tick, 2500).unref()
+  let draining = false
+  async function stop() {
+    if (draining) return
+    draining = true
+    clearInterval(timer)
+    const done = new Promise((resolve) => server.close(resolve))
+    const deadline = setTimeout(() => process.exit(1), 30000).unref()
+    await Promise.all([done, queue.stop()])
+    clearTimeout(deadline)
+    store.close()
+    process.exit(0)
+  }
+  process.once('SIGINT', stop)
+  process.once('SIGTERM', stop)
   console.log('PostHub  →  http://127.0.0.1:' + port)
 })

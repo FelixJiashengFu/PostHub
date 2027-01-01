@@ -1,3 +1,4 @@
+import { t, locale, message } from './i18n'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { X, HardDrive, CloudUpload, ImagePlus } from 'lucide-react'
 import {
@@ -17,12 +18,24 @@ import {
 } from '@icons-pack/react-simple-icons'
 
 export const statuses = {
-  draft: '草稿',
-  scheduled: '待发布',
-  published: '已发布',
-  publishing: '发布中',
-  partial: '部分失败',
-  failed: '发布失败',
+  get draft() {
+    return t('草稿', 'Draft')
+  },
+  get scheduled() {
+    return t('待发布', 'Scheduled')
+  },
+  get published() {
+    return t('已发布', 'Published')
+  },
+  get publishing() {
+    return t('发布中', 'Publishing')
+  },
+  get partial() {
+    return t('部分失败', 'Partially failed')
+  },
+  get failed() {
+    return t('发布失败', 'Failed')
+  },
 }
 export type Channel = {
   id: string
@@ -35,6 +48,12 @@ export type Channel = {
   maxChars: number
   maxFiles: number
   fields?: string[]
+  oauth?: boolean
+  webOnly?: boolean
+  webHome?: string
+  webComposer?: string
+  webSupported?: boolean
+  webAccount?: { handle: string; checkedAt: string } | null
   fromEnv?: boolean
   saved?: boolean
 }
@@ -58,11 +77,11 @@ export type Post = {
   }[]
 }
 export type State = { channels: Channel[]; posts: Post[]; media: Media[] }
-export const manual = [
-  ['xiaohongshu', '小红书', 'https://creator.xiaohongshu.com/publish/publish'],
-  ['douyin', '抖音', 'https://creator.douyin.com/creator-micro/content/upload'],
-  ['bilibili', '哔哩哔哩', 'https://member.bilibili.com/platform/upload/video/frame'],
-  ['wechat', '微信视频号', 'https://channels.weixin.qq.com/platform'],
+export const manual = () => [
+  ['xiaohongshu', t('小红书', 'RedNote'), 'https://creator.xiaohongshu.com/publish/publish'],
+  ['douyin', t('抖音', 'Douyin'), 'https://creator.douyin.com/creator-micro/content/upload'],
+  ['bilibili', t('哔哩哔哩', 'Bilibili'), 'https://member.bilibili.com/platform/upload/video/frame'],
+  ['wechat', t('微信视频号', 'WeChat Channels'), 'https://channels.weixin.qq.com/platform'],
   ['tiktok', 'TikTok', 'https://www.tiktok.com/tiktokstudio/upload'],
 ]
 const logos: Record<string, [typeof SiX | null, string]> = {
@@ -103,7 +122,7 @@ export function Logo({ id, size = 32 }: { id: string; size?: number }) {
 export const bytes = (n: number) =>
   n < 1024 ** 2 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1024 ** 2).toFixed(1) + ' MB'
 export const dateText = (value: string) =>
-  new Date(value).toLocaleString('zh-CN', {
+  new Date(value).toLocaleString(locale(), {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
@@ -112,16 +131,30 @@ export const dateText = (value: string) =>
   })
 export const localTime = (date: Date) =>
   new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
-export const errorText = (err: unknown) => (err instanceof Error ? err.message : '操作失败，请重试')
+export const errorText = (err: unknown) =>
+  err instanceof Error ? message(err.message) : t('操作失败，请重试', 'Something went wrong. Try again.')
 export const mediaUrl = (id: string) => '/api/media/' + encodeURIComponent(id)
-export async function api<T>(url: string, method = 'GET', body?: unknown, version?: string): Promise<T> {
+export async function api<T>(
+  url: string,
+  method = 'GET',
+  body?: unknown,
+  version?: string,
+  requestId?: string,
+): Promise<T> {
   const headers: Record<string, string> = { 'X-PostHub-Client': '1' }
+  if (requestId) headers['Idempotency-Key'] = requestId
   if (version) headers['If-Unmodified-Since-Post'] = version
   const upload = body instanceof FormData
   if (body && !upload) headers['Content-Type'] = 'application/json'
-  const res = await fetch('/api' + url, { method, headers, body: upload ? body : JSON.stringify(body) })
+  const res = await fetch('/api' + url, {
+    method,
+    headers,
+    signal: AbortSignal.timeout(upload ? 300000 : url.includes('/web') ? 65000 : 35000),
+    body: upload ? body : JSON.stringify(body),
+  })
   const data = await res.json().catch(() => null)
-  if (!res.ok || !data) throw new Error(data?.error || '请求失败，请检查本机服务。')
+  if (!res.ok || !data)
+    throw new Error(data?.error || t('请求失败，请检查本机服务。', 'Request failed. Check the local server.'))
   return data
 }
 export function Modal({
@@ -157,7 +190,7 @@ export function Modal({
       <section className="modal">
         <div className="row between">
           <h2>{title}</h2>
-          <button className="icon" aria-label="关闭" onClick={close}>
+          <button className="icon" aria-label={t('关闭', 'Close')} onClick={close}>
             <X size={18} />
           </button>
         </div>
@@ -176,7 +209,7 @@ export function Asset({ media, controls = false }: { media: Media; controls?: bo
       preload="metadata"
     />
   ) : (
-    <img src={mediaUrl(media.id)} alt={media.name} />
+    <img loading="lazy" decoding="async" src={mediaUrl(media.id)} alt={media.name} />
   )
 }
 export function Drop({
@@ -194,7 +227,7 @@ export function Drop({
       <input
         ref={input}
         hidden
-        aria-label="选择本地文件"
+        aria-label={t('选择本地文件', 'Choose local files')}
         type="file"
         multiple
         accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime"
@@ -221,7 +254,7 @@ export function Drop({
         {compact ? (
           <>
             <ImagePlus size={17} />
-            {busy ? '上传中…' : '上传素材'}
+            {busy ? t('上传中…', 'Uploading…') : t('上传素材', 'Upload media')}
           </>
         ) : (
           <>
@@ -230,13 +263,19 @@ export function Drop({
             </span>
             <span>
               {busy ? (
-                '正在上传…'
+                t('正在上传…', 'Uploading…')
               ) : (
                 <>
-                  拖放图片或视频到这里，或 <b>点击上传</b>
+                  {t('拖放图片或视频到这里，或', 'Drop images or videos here, or')}{' '}
+                  <b>{t('点击上传', 'browse files')}</b>
                 </>
               )}
-              <small>JPG、PNG、WebP、MP4、MOV、WebM · 单文件最大 1 GB</small>
+              <small>
+                {t(
+                  'JPG、PNG、WebP、MP4、MOV、WebM · 单文件最大 1 GB',
+                  'JPG, PNG, WebP, MP4, MOV, WebM · Up to 1 GB per file',
+                )}
+              </small>
             </span>
           </>
         )}

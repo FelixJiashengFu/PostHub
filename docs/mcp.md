@@ -11,7 +11,7 @@ node -p 'process.execPath'
 node -p 'require("node:path").resolve("mcp/index.mjs")'
 ```
 
-把下方示例中的 Node 路径、脚本路径替换为实际输出。MCP 客户端会自行启动脚本。无需在终端另开一个常驻的 `npm run mcp` 进程。
+把下方示例中的 Node 路径、脚本路径替换为实际输出。MCP 客户端会自行启动脚本。如果希望服务在首次工具调用时按需启动，请设置下方的 `POSTHUB_AUTOSTART`。无需在终端另开一个常驻的 `npm run mcp` 进程。
 
 ### Codex
 
@@ -25,6 +25,10 @@ default_tools_approval_mode = "prompt"
 
 [mcp_servers.posthub.env]
 POSTHUB_PORT = "4783"
+POSTHUB_AUTOSTART = "1"
+# POSTHUB_BROWSER_HANDOFF = "1"
+# POSTHUB_INBOX = "/absolute/path/to/dedicated/inbox"
+# POSTHUB_ALLOW_PUBLISH = "1"
 ```
 
 ### Claude Desktop
@@ -60,11 +64,28 @@ POSTHUB_PORT = "4783"
 
 > 在 PostHub 素材库里找名字含「月食」的图片，选第一张，配一句科普文案存成 Bluesky 草稿。给我查看草稿全文，不要发布。
 
-新素材请先在网页中上传。此 MCP 服务不提供读取任意本机文件、删除帖子、修改已定时帖子或重试失败投递的工具。
+素材可以在网页中上传。MCP 不提供读取任意本机文件、删除帖子、修改已定时帖子或重试失败投递的工具。
+
+## 可选的本机工具
+
+以下选项在 MCP 进程环境中设置。身份核对还需要按[网页账号指南](browser.md)在主服务中设置 Chrome 连接器。只对可信客户端启用。
+
+| 选项 | 用途 |
+| --- | --- |
+| `POSTHUB_AUTOSTART=1` | 请求到来时检查服务。若本机端口无监听，启动本项目的服务，等待就绪。服务启动会执行已到期的排期。 |
+| `POSTHUB_INBOX` | 指定专用收件目录的绝对路径。启用 `import_media`，仅接受目录内的单个图片或视频文件名，不接受路径、符号链接或多重硬链接。 |
+| `POSTHUB_BROWSER_HANDOFF=1` | 启用下列网页核对、回执和视频清单工具。浏览器操作涉及已登录账号。 |
+
+- `check_web_account` 通过官方页面复核某个已关联账号。尚未关联时，先在「渠道管理」操作。
+- `prepare_web_post` 需要指定 `postId`、`updatedAt`、`channelId` 和 `expectedHandle`。它检查登录身份并返回创作页面、草稿和本机下载地址，**不会发送内容**。请再次在实际创作页核对发布人及可见性。
+- `record_web_receipt` 在上述参数之外还需要 `confirmed: true` 和已发布作品的 `url`。系统检查准备记录、草稿版本和平台链接格式。不要登记尚未确认的帖子。多个目标逐一处理，每次登记后重新取得最新版本。
+- `get_video_plan` 和 `prepare_video_drafts` 用于[按画幅生成草稿](browser.md#可复用的视频分发清单)。同一个 `batchId` 用于同一批次，重试时原样传回，避免重复生成。
+
+在代码仓库以外长期使用时，可先运行 `npm run build`，再用 `npm run stage -- /absolute/path/to/new-directory` 生成独立运行目录，指向其中的 `mcp/index.mjs`。打包不会复制 `.env`、工作区或任何账号配置。若需要网页核对，在运行目录另行配置 `POSTHUB_CHROME_MCP`。
 
 ## 按需开启发布
 
-只在可信的 MCP 客户端配置中开启。在上面的 TOML 环境变量表中添加 `POSTHUB_ALLOW_PUBLISH = "1"`，或在 JSON 的 `env` 中添加 `"POSTHUB_ALLOW_PUBLISH": "1"`。重新加载客户端后会多出两个工具。
+只在可信的 MCP 客户端配置中开启。在上面的 TOML 环境变量表中取消注释 `POSTHUB_ALLOW_PUBLISH = "1"`，或在 JSON 的 `env` 中添加 `"POSTHUB_ALLOW_PUBLISH": "1"`。重新加载客户端后会多出两个工具。
 
 | 工具 | 额外必填参数 | 行为 |
 | --- | --- | --- |
@@ -81,4 +102,4 @@ MCP 脚本仅访问本机 `127.0.0.1`，端口默认 `4783`，更换端口时请
 
 ## 自检
 
-在项目根目录运行 `node --test tests/mcp.test.mjs`。测试会用官方 SDK 启动独立的 stdio 子进程，并连接临时本地模拟服务，不使用真实社交账号。
+在项目根目录运行 `node --test tests/mcp*.test.mjs`。测试会用官方 SDK 启动独立的 stdio 子进程，并连接临时本地服务与测试数据库，不使用真实社交账号。

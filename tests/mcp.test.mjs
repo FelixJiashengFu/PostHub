@@ -31,8 +31,32 @@ async function fixture(t, allowPublish = false) {
   }
   const api = createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json')
-    if (req.url === '/api/state' && req.method === 'GET') {
-      return res.end(JSON.stringify(state))
+    if (req.method === 'GET') {
+      const url = new URL(req.url, 'http://127.0.0.1')
+      if (url.pathname === '/api/channels') return res.end(JSON.stringify({ channels: state.channels }))
+      const post = state.posts.find((p) => '/api/posts/' + p.id === url.pathname)
+      if (post) return res.end(JSON.stringify(post))
+      const key = url.pathname === '/api/posts' ? 'posts' : url.pathname === '/api/media' ? 'media' : ''
+      if (!key) {
+        res.statusCode = 404
+        return res.end(JSON.stringify({ error: 'missing' }))
+      }
+      const { status, type, query = '', channelId, offset, limit } = Object.fromEntries(url.searchParams)
+      const results = state[key].filter(
+        (v) =>
+          (!status || status === v.status) &&
+          (!type || v.mime.startsWith(type + '/')) &&
+          (!channelId || v.channelIds.includes(channelId)) &&
+          (v.text || v.name).toLowerCase().includes(query.toLowerCase()),
+      )
+      const end = Number(offset) + Number(limit)
+      return res.end(
+        JSON.stringify({
+          [key]: results.slice(Number(offset), end),
+          nextOffset: end < results.length ? end : null,
+          total: results.length,
+        }),
+      )
     }
     let body = ''
     for await (const chunk of req) body += chunk

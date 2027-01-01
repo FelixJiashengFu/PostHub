@@ -4,7 +4,7 @@ import { statSync } from 'node:fs'
 const button = (p, name) => p.getByRole('button', { name, exact: true })
 const visit = async (p, name) => {
   if (p.viewportSize().width <= 900) await button(p, '打开菜单').click()
-  await button(p, name).click()
+  await p.getByRole('tab', { name, exact: true }).click()
 }
 const errors = []
 test.beforeEach(async ({ page }) => {
@@ -75,5 +75,105 @@ for (const width of [320, 390, 768, 1024, 1280, 1440])
       await visit(page, name)
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(name === '创作台' ? '新建帖子' : name)
       expect(await page.evaluate(() => document.documentElement.scrollWidth), name).toBeLessThanOrEqual(width)
+    }
+  })
+
+test('English in every workspace view, persisting locale and unsaved text across reloads', async ({
+  page,
+}) => {
+  await page.getByLabel('帖子内容').fill('Studio test')
+  await page.locator('.localeSwitch').click()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en-US')
+  await expect(page.getByLabel('Post content')).toHaveValue('Studio test')
+  await page.waitForTimeout(230)
+  await page.reload()
+  await expect(page.getByLabel('Post content')).toHaveValue('Studio test')
+  await expect(page.locator('.localeSwitch')).toHaveText('中文')
+  await button(page, 'Reset').click()
+  await button(page, 'Continue').click()
+  for (const name of ['Studio', 'Calendar', 'Media library', 'Analytics', 'Channels', 'Guide']) {
+    await visit(page, name)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(name === 'Studio' ? 'New post' : name)
+    expect(await page.locator('main').innerText(), name).not.toMatch(/\p{Script=Han}/u)
+  }
+  await visit(page, 'Channels')
+  await page
+    .locator('.account')
+    .filter({ has: page.getByText('Bluesky', { exact: true }) })
+    .getByRole('button')
+    .click()
+  await expect(page.getByRole('dialog')).toContainText('Authorize with Bluesky')
+  await button(page, 'Close').click()
+  await page.locator('.localeSwitch').click()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('渠道管理')
+})
+
+test('sidebar glass preference, keyboard navigation and compact mode', async ({ page }) => {
+  await page.locator('.person').click()
+  await page.locator('select[name="material"]').selectOption('glass')
+  await page.getByRole('dialog').getByText('保存', { exact: true }).click()
+  await expect(page.locator('.app')).toHaveAttribute('data-appearance', 'glass')
+  await page.reload()
+  await expect(page.locator('.app')).toHaveAttribute('data-appearance', 'glass')
+  await page.getByRole('tab', { name: '创作台' }).focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('tab', { name: '发布日历' })).toHaveAttribute('aria-selected', 'true')
+  await button(page, '切换侧栏').click()
+  await expect(page.locator('.navGlass [data-glass-highlight]')).toBeVisible()
+  await visit(page, '全部帖子')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('全部帖子')
+})
+
+test('browser-assisted draft needs a verified profile and a published URL', async ({ page }) => {
+  await visit(page, '渠道管理')
+  const item = page.locator('.account').filter({ has: page.getByText('哔哩哔哩', { exact: true }) })
+  await item.getByRole('button').click()
+  await button(page, '关联当前账号').click()
+  await expect(item).toContainText('网页已关联')
+  await visit(page, '创作台')
+  await button(page, '哔哩哔哩').click()
+  await page.getByLabel('帖子内容').fill('Browser UI test')
+  await button(page, '准备网页发布').click()
+  await button(page, '核对账号，准备网页发布').click()
+  await expect(page.getByRole('link', { name: '打开发布页' })).toHaveAttribute(
+    'href',
+    /^https:\/\/member.bilibili.com\//,
+  )
+  await page.getByLabel('作品链接', { exact: true }).fill('https://www.bilibili.com/video/BV1ab1234test')
+  await button(page, '确认已发布并登记').click()
+  await expect(page.getByRole('link', { name: '查看原帖' })).toHaveAttribute(
+    'href',
+    'https://www.bilibili.com/video/BV1ab1234test',
+  )
+  await expect(page.getByRole('dialog')).toContainText('已发布')
+})
+for (const width of [320, 390, 768, 1024, 1280])
+  test('English layout at ' + width + 'px', async ({ page }) => {
+    await page.setViewportSize({ width, height: 860 })
+    await page.locator('.localeSwitch').click()
+    for (const name of [
+      'Studio',
+      'Calendar',
+      'All posts',
+      'Analytics',
+      'Media library',
+      'Channels',
+      'Guide',
+    ]) {
+      if (width <= 900) await button(page, 'Open menu').click()
+      await page.getByRole('tab', { name, exact: true }).click()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), name).toBeLessThanOrEqual(width)
+      const clipped = await page
+        .locator('main button')
+        .evaluateAll((nodes) =>
+          nodes
+            .filter(
+              (n) =>
+                n.offsetWidth > 0 && n.scrollWidth > n.offsetWidth + 3 && n.classList.contains('primary'),
+            )
+            .map((n) => n.innerText),
+        )
+      expect(clipped, name).toEqual([])
     }
   })

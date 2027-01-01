@@ -1,4 +1,5 @@
-import { useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { t } from './i18n'
+import { useRef, useState, useMemo, type Dispatch, type SetStateAction } from 'react'
 import {
   ArrowUpRight,
   CalendarClock,
@@ -78,8 +79,8 @@ async function coast() {
   canvas.height = 1000
   canvas.getContext('2d')!.drawImage(image, 0, 0)
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.93))
-  if (!blob) throw new Error('示例图生成失败。')
-  return new File([blob], 'PostHub-海岸.jpg', { type: 'image/jpeg' })
+  if (!blob) throw new Error(t('示例图生成失败。', 'Could not create the sample image.'))
+  return new File([blob], t('PostHub-海岸.jpg', 'PostHub-Coast.jpg'), { type: 'image/jpeg' })
 }
 export function Composer({
   state,
@@ -105,20 +106,33 @@ export function Composer({
   const { channelIds, mediaIds, text, when } = editor
   const toggle = (list: string[], id: string) =>
     list.includes(id) ? list.filter((v) => v !== id) : [...list, id]
-  const channels = state.channels.filter((c) => channelIds.includes(c.id))
+  const channels = useMemo(
+    () => state.channels.filter((c) => channelIds.includes(c.id)),
+    [state.channels, channelIds],
+  )
   const local = channels.length === 1 && channels[0].id === 'local'
   const display = channels.find((c) => c.id === preview) || channels[0]
   const missing = channels.filter((c) => !c.connected)
-  const items = mediaIds.flatMap((id) => state.media.filter((m) => m.id === id))
+  const webReady = missing.length > 0 && channels.every((c) => c.webAccount)
+  const [pickLimit, load] = useState(36)
+  const items = useMemo(() => {
+    if (!mediaIds.length) return []
+    const refs = new Map(state.media.filter((m) => mediaIds.includes(m.id)).map((m) => [m.id, m]))
+    return mediaIds.flatMap((id) => refs.get(id) ?? [])
+  }, [state.media, mediaIds])
   const current = items[position] || items[0]
   const placeholder = !items.length
-  const strictest = channels
-    .map((c) => {
-      const limit = c.id === 'telegram' && items.length ? 1024 : c.maxChars
-      const count = textLength(c.id, text)
-      return { limit, count, label: c.name, ratio: count / limit }
-    })
-    .sort((a, b) => b.ratio - a.ratio || a.limit - b.limit)[0]
+  const strictest = useMemo(
+    () =>
+      channels
+        .map((c) => {
+          const limit = c.id === 'telegram' && items.length ? 1024 : c.maxChars
+          const count = textLength(c.id, text)
+          return { limit, count, label: c.name, ratio: count / limit }
+        })
+        .sort((a, b) => b.ratio - a.ratio || a.limit - b.limit)[0],
+    [channels, items.length, text],
+  )
   const { count, limit } = strictest || { count: text.length, limit: 30000 }
   const clock = () => {
     setTime(when || localTime(new Date(Math.ceil((Date.now() + 30 * 60000) / 900000) * 900000)))
@@ -135,7 +149,8 @@ export function Composer({
     })
   }
   const attach = (id: string) => {
-    if (mediaIds.length === 10 && !mediaIds.includes(id)) return notify('每篇最多添加 10 份素材。', true)
+    if (mediaIds.length === 10 && !mediaIds.includes(id))
+      return notify(t('每篇最多添加 10 份素材。', 'A post can include up to 10 files.'), true)
     change(0)
     patch({ mediaIds: toggle(mediaIds, id) })
   }
@@ -146,67 +161,121 @@ export function Composer({
       <section className="card composeCard">
         <div className="targets section">
           <div className="row between">
-            <h2>发布渠道</h2>
+            <h2 className="row">
+              {t('发布渠道', 'Channels')}
+              {state.channels.some((c) => c.webAccount || (c.connected && c.id !== 'local')) && (
+                <span className="targetLegend">
+                  <span>
+                    <i />
+                    {t('网页', 'Web')}
+                  </span>
+                  <span>
+                    <i className="api" />
+                    {t('自动', 'Auto')}
+                  </span>
+                </span>
+              )}
+            </h2>
             <button className="link" onClick={manage}>
-              管理渠道
+              {t('管理渠道', 'Manage channels')}
               <ArrowUpRight size={15} />
             </button>
           </div>
           <div className="platforms">
-            {state.channels.map((c) => (
-              <button
-                key={c.id}
-                className="channel"
-                aria-pressed={channelIds.includes(c.id)}
-                aria-label={c.name}
-                data-tip={c.name + (c.id === 'local' ? '' : c.connected ? ' · 已配置' : ' · 未配置')}
-                onClick={() => {
-                  const ids = toggle(channelIds, c.id)
-                  patch({
-                    channelIds:
-                      c.id === 'local' && !channelIds.includes('local')
-                        ? ['local']
-                        : ids.filter((id) => id !== 'local'),
-                  })
-                  view(c.id)
-                }}
-              >
-                <Logo id={c.id} size={36} />
-                {channelIds.includes(c.id) && (
-                  <span className="mark">
-                    <Check size={11} strokeWidth={3.5} />
+            {[...state.channels]
+              .sort((a, b) => Number(b.connected || !!b.webAccount) - Number(a.connected || !!a.webAccount))
+              .map((c) => (
+                <button
+                  key={c.id}
+                  className="channel"
+                  aria-pressed={channelIds.includes(c.id)}
+                  aria-label={c.name}
+                  data-tip={
+                    c.name +
+                    (c.webAccount
+                      ? ' · ' + c.webAccount.handle
+                      : c.id === 'local'
+                        ? ''
+                        : c.connected
+                          ? t(' · 已配置', ' · Configured')
+                          : t(' · 未配置', ' · Not configured'))
+                  }
+                  onClick={() => {
+                    const ids = toggle(channelIds, c.id)
+                    patch({
+                      channelIds:
+                        c.id === 'local' && !channelIds.includes('local')
+                          ? ['local']
+                          : ids.filter((id) => id !== 'local'),
+                    })
+                    view(c.id)
+                  }}
+                >
+                  <span className="channelIcon">
+                    <Logo id={c.id} size={36} />
+                    {c.id !== 'local' && (c.webAccount || c.connected) && (
+                      <span className={'ready ' + (c.connected ? 'auto' : '')} />
+                    )}
+                    {channelIds.includes(c.id) && (
+                      <span className="mark">
+                        <Check size={11} strokeWidth={3.5} />
+                      </span>
+                    )}
                   </span>
-                )}
-              </button>
-            ))}
+                  <span className="channelLabel">
+                    {c.id === 'local'
+                      ? t('本地', 'Local')
+                      : c.id === 'wechat'
+                        ? t('视频号', 'WeChat')
+                        : c.id === 'bilibili'
+                          ? t('B站', 'Bilibili')
+                          : c.name}
+                  </span>
+                </button>
+              ))}
           </div>
           <div className="selected">
             {!channels.length ? (
-              '选择一个或多个渠道，也可以先保存草稿。'
+              t(
+                '选择一个或多个渠道，也可以先保存草稿。',
+                'Choose one or more channels, or save a draft for later.',
+              )
+            ) : webReady ? (
+              <span className="webNote">
+                <Globe2 size={14} />
+                {when
+                  ? t('网页渠道不能自动排期。', 'Browser channels cannot be scheduled.')
+                  : channels.map((c) => c.name).join(t('、', ', ')) +
+                    ' · ' +
+                    t('网页辅助，保存后核对账号。', 'Verify profiles after saving.')}
+              </span>
             ) : missing.length ? (
               <>
                 <button className="link" onClick={manage}>
-                  {missing.map((c) => c.name).join('、')} 待配置，先存草稿或前往设置{' '}
+                  {missing.map((c) => c.name).join(t('、', ', '))}{' '}
+                  {t('待配置，先存草稿或前往设置', ' needs setup. Save a draft or open settings')}{' '}
                   <ChevronRight size={13} />
                 </button>
               </>
             ) : local ? (
               <>
-                <ShieldCheck size={15} /> 本地试发，仅自己可见
+                <ShieldCheck size={15} /> {t('本地试发，仅自己可见', 'Local test, visible only to you')}
               </>
             ) : (
-              <>已选择 {channels.map((c) => c.name).join('、')}</>
+              <>
+                {t('已选择', 'Selected ')} {channels.map((c) => c.name).join(t('、', ', '))}
+              </>
             )}
           </div>
         </div>
         <div className="section bodyField">
           <div className="row between">
             <h2>
-              <label htmlFor="post">帖子内容</label>
+              <label htmlFor="post">{t('帖子内容', 'Post content')}</label>
             </h2>
             <button className="quiet" onClick={reset}>
               <RotateCcw size={14} />
-              重置
+              {t('重置', 'Reset')}
             </button>
           </div>
           <div className="textBox">
@@ -216,7 +285,7 @@ export function Composer({
               value={text}
               maxLength={30000}
               onChange={(e) => patch({ text: e.target.value })}
-              placeholder="分享你的新鲜事…"
+              placeholder={t('分享你的新鲜事…', 'What’s on your mind?')}
               onPaste={(e) => {
                 if (e.clipboardData.files.length) {
                   e.preventDefault()
@@ -228,26 +297,31 @@ export function Composer({
               <div className="row">
                 <button
                   className="icon"
-                  aria-label="插入表情"
-                  title="插入表情"
+                  aria-label={t('插入表情', 'Insert emoji')}
+                  title={t('插入表情', 'Insert emoji')}
                   onClick={() => emojis(!showEmoji)}
                 >
                   <Smile size={19} />
                 </button>
-                <button className="icon" aria-label="插入话题" title="插入话题" onClick={() => insert('#')}>
+                <button
+                  className="icon"
+                  aria-label={t('插入话题', 'Add a hashtag')}
+                  title={t('插入话题', 'Add a hashtag')}
+                  onClick={() => insert('#')}
+                >
                   <Hash size={19} />
                 </button>
                 <button
                   className="icon"
-                  aria-label="复制文案"
-                  title="复制文案"
+                  aria-label={t('复制文案', 'Copy text')}
+                  title={t('复制文案', 'Copy text')}
                   onClick={async () => {
-                    if (!text) return notify('请先输入文案。', true)
+                    if (!text) return notify(t('请先输入文案。', 'Write something first.'), true)
                     try {
                       await navigator.clipboard.writeText(text)
-                      notify('文案已复制')
+                      notify(t('文案已复制', 'Text copied'))
                     } catch {
-                      notify('复制失败，请手动复制。', true)
+                      notify(t('复制失败，请手动复制。', 'Select and copy the text manually.'), true)
                     }
                   }}
                 >
@@ -263,10 +337,13 @@ export function Composer({
         </div>
         <div className="section assets">
           <div className="row between">
-            <h2>图片与视频{items.length > 0 && <small> {items.length} / 10</small>}</h2>
+            <h2>
+              {t('图片与视频', 'Media')}
+              {items.length > 0 && <small> {items.length} / 10</small>}
+            </h2>
             <button className="link" disabled={disabled} onClick={() => setPick(true)}>
               <Images size={16} />
-              从素材库选择
+              {t('从素材库选择', 'Choose from library')}
             </button>
           </div>
           {items.length > 0 && (
@@ -278,8 +355,8 @@ export function Composer({
                   </button>
                   <button
                     className="remove"
-                    title="移除"
-                    aria-label={'移除 ' + m.name}
+                    title={t('移除', 'Remove')}
+                    aria-label={t('移除 ', 'Remove ') + m.name}
                     onClick={() => attach(m.id)}
                   >
                     <X size={12} />
@@ -293,17 +370,23 @@ export function Composer({
         <div className="composeFoot">
           <button className={'schedule ' + (when ? 'link' : '')} onClick={clock}>
             <CalendarClock size={17} />
-            {when ? dateText(when) : '定时发布'}
+            {when ? dateText(when) : t('定时发布', 'Schedule')}
             <ChevronDown size={14} />
           </button>
           <div className="row">
             <button className="btn" onClick={() => save(true)} disabled={disabled}>
               <FilePenLine size={16} />
-              存草稿
+              {t('存草稿', 'Save draft')}
             </button>
             <button className="primary" disabled={disabled} onClick={() => save(false)}>
               <Send size={16} />
-              {when ? '加入排期' : local ? '本地试发' : '立即发布'}
+              {webReady && !when
+                ? t('准备网页发布', 'Prepare post')
+                : when
+                  ? t('加入排期', 'Schedule post')
+                  : local
+                    ? t('本地试发', 'Local test')
+                    : t('立即发布', 'Publish now')}
             </button>
           </div>
         </div>
@@ -313,10 +396,14 @@ export function Composer({
           <div className="row between">
             <h2 className="row">
               <Eye size={18} />
-              实时预览
+              {t('实时预览', 'Live preview')}
             </h2>
             {channels.length > 1 ? (
-              <select aria-label="预览渠道" value={platform} onChange={(e) => view(e.target.value)}>
+              <select
+                aria-label={t('预览渠道', 'Preview channel')}
+                value={platform}
+                onChange={(e) => view(e.target.value)}
+              >
                 {channels.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -324,7 +411,7 @@ export function Composer({
                 ))}
               </select>
             ) : (
-              <small>{local || !platform ? '通用视图' : display?.name}</small>
+              <small>{local || !platform ? t('通用视图', 'Standard view') : display?.name}</small>
             )}
           </div>
           <article>
@@ -333,18 +420,22 @@ export function Composer({
               <div>
                 <b>{name}</b>
                 <small>
-                  {when ? dateText(when) : '刚刚'} · {local ? '仅自己可见' : '预览'} <Globe2 size={12} />
+                  {when ? dateText(when) : t('刚刚', 'Just now')} ·{' '}
+                  {local ? t('仅自己可见', 'Only you') : t('预览', 'Preview')} <Globe2 size={12} />
                 </small>
               </div>
               {platform && !local && <Logo id={platform} size={26} />}
             </div>
             <div className={'sampleText ' + (!text ? 'muted' : '')}>
-              {text || '你的帖子内容将在这里显示…'}
+              {text || t('你的帖子内容将在这里显示…', 'Your post will appear here…')}
             </div>
             {placeholder ? (
               <div className="sample">
-                <img alt="示例插画，海岸与灯塔" src="/coast.svg" />
-                <span>示例图</span>
+                <img
+                  alt={t('示例插画，海岸与灯塔', 'Illustration of a coastal lighthouse')}
+                  src="/coast.svg"
+                />
+                <span>{t('示例图', 'Sample')}</span>
                 <button
                   disabled={disabled}
                   onClick={async () => {
@@ -356,7 +447,7 @@ export function Composer({
                   }}
                 >
                   <Plus size={14} />
-                  使用此图
+                  {t('使用此图', 'Use image')}
                 </button>
               </div>
             ) : (
@@ -365,13 +456,16 @@ export function Composer({
                 {items.length > 1 && (
                   <div className="row">
                     <button
-                      aria-label="上一个素材"
+                      aria-label={t('上一个素材', 'Previous file')}
                       onClick={() => change((position + items.length - 1) % items.length)}
                     >
                       <ChevronLeft size={16} />
                     </button>
                     {items.indexOf(current) + 1} / {items.length}
-                    <button aria-label="下一个素材" onClick={() => change((position + 1) % items.length)}>
+                    <button
+                      aria-label={t('下一个素材', 'Next file')}
+                      onClick={() => change((position + 1) % items.length)}
+                    >
                       <ChevronRight size={16} />
                     </button>
                   </div>
@@ -380,31 +474,48 @@ export function Composer({
             )}
           </article>
           <div className="footnote">
-            {placeholder ? '示例图不会随帖子发布' : '各平台最终展示效果可能略有不同'}
+            {placeholder
+              ? t('示例图不会随帖子发布', 'The sample image is excluded until you add it.')
+              : t('各平台最终展示效果可能略有不同', 'The final layout may vary by platform.')}
           </div>
         </section>
         <section className="card checks">
           <h2 className="row">
             <Lightbulb size={18} />
-            发布提示
+            {t('发布提示', 'Publishing tips')}
           </h2>
           {channels.length ? (
             channels.map((c) => (
               <p key={c.id}>
                 {c.id !== 'local' && <b>{c.name} · </b>}
                 {c.id === 'local'
-                  ? '试发内容仅保存在本机。准备好后，可在渠道管理中配置社交账号，选择多个平台一起发布。'
-                  : c.description + '。'}
+                  ? t(
+                      '试发内容仅保存在本机。准备好后，可在渠道管理中配置社交账号，选择多个平台一起发布。',
+                      'A local test stays on this device. Connect your accounts in Channels to publish to multiple platforms.',
+                    )
+                  : c.description + t('。', '.')}
               </p>
             ))
           ) : (
-            <p>选择发布渠道后，可在这里查看对应的字数和格式要求。</p>
+            <p>
+              {t(
+                '选择发布渠道后，可在这里查看对应的字数和格式要求。',
+                'Select a channel to see its media requirements and character limits.',
+              )}
+            </p>
           )}
-          {when && <p>请保持本机服务运行。错过的任务会在下次启动时补发。</p>}
+          {when && (
+            <p>
+              {t(
+                '请保持本机服务运行。错过的任务会在下次启动时补发。',
+                'Keep PostHub running. Overdue posts will be sent on restart.',
+              )}
+            </p>
+          )}
         </section>
       </div>
       {showEmoji && (
-        <Modal title="添加表情" close={() => emojis(false)}>
+        <Modal title={t('添加表情', 'Add emoji')} close={() => emojis(false)}>
           <div className="emoji">
             {emoji.map((e) => (
               <button key={e} onClick={() => insert(e)}>
@@ -415,9 +526,9 @@ export function Composer({
         </Modal>
       )}
       {timing && (
-        <Modal title="设置发布时间" close={() => setTiming(false)}>
+        <Modal title={t('设置发布时间', 'Schedule a post')} close={() => setTiming(false)}>
           <label>
-            本地时间 · {Intl.DateTimeFormat().resolvedOptions().timeZone}
+            {t('本地时间 ·', 'Local time ·')} {Intl.DateTimeFormat().resolvedOptions().timeZone}
             <input
               type="datetime-local"
               value={time}
@@ -425,7 +536,12 @@ export function Composer({
               onChange={(e) => setTime(e.target.value)}
             />
           </label>
-          <p>请保持本机服务运行。错过的任务会在服务重启后补发。</p>
+          <p>
+            {t(
+              '请保持本机服务运行。错过的任务会在服务重启后补发。',
+              'Leave PostHub running. Any missed posts will be sent when it restarts.',
+            )}
+          </p>
           <div className="actions">
             <button
               className="btn"
@@ -434,7 +550,7 @@ export function Composer({
                 setTiming(false)
               }}
             >
-              改为立即发布
+              {t('改为立即发布', 'Send immediately')}
             </button>
             <button
               className="primary"
@@ -445,16 +561,16 @@ export function Composer({
               }}
             >
               <Clock3 size={16} />
-              确认时间
+              {t('确认时间', 'Set time')}
             </button>
           </div>
         </Modal>
       )}
       {pick && (
-        <Modal title="从素材库选择" wide close={() => setPick(false)}>
+        <Modal title={t('从素材库选择', 'Choose from library')} wide close={() => setPick(false)}>
           {state.media.length ? (
             <div className="picker">
-              {state.media.map((m) => (
+              {state.media.slice(0, pickLimit).map((m) => (
                 <button
                   className="pick"
                   aria-pressed={mediaIds.includes(m.id)}
@@ -470,14 +586,26 @@ export function Composer({
           ) : (
             <div className="blank">
               <ImagePlus />
-              <h3>素材库还是空的</h3>
-              <span>上传图片和视频后，就可以在多篇帖子中使用。</span>
+              <h3>{t('素材库还是空的', 'Your library is empty')}</h3>
+              <span>
+                {t(
+                  '上传图片和视频后，就可以在多篇帖子中使用。',
+                  'Upload media once and reuse it across posts.',
+                )}
+              </span>
             </div>
           )}
           <div className="actions">
+            {state.media.length > pickLimit && (
+              <button className="btn" onClick={() => load((n) => n + 36)}>
+                {t('更多', 'More')}
+              </button>
+            )}
             <Drop compact busy={disabled} add={add} />
             <button className="primary" onClick={() => setPick(false)}>
-              完成（{mediaIds.length}）
+              {t('完成（', 'Done (')}
+              {mediaIds.length}
+              {t('）', ')')}
             </button>
           </div>
         </Modal>

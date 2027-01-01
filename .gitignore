@@ -16,3 +16,7 @@ tmp/
 channels.json*
 incoming/
 media/
+browser-accounts.json*
+bluesky-oauth.json*
+
+video-plan.json

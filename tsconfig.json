@@ -5,6 +5,7 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "strict": true,
+    "paths": { "@/*": ["./src/*"] },
     "allowJs": true,
     "jsx": "react-jsx",
     "noEmit": true,
