@@ -22,7 +22,9 @@ for app in "$work/image/PostHub.app" "$work/installer/Payload/PostHub.app"; do
     /usr/bin/codesign --verify --deep --strict --all-architectures --verbose=2 "$app"
     test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$version"
     for binary in MacOS/PostHub Helpers/node; do
-        /usr/bin/lipo -verify_arch arm64 x86_64 "$app/Contents/$binary"
+        for arch in arm64 x86_64; do
+            /usr/bin/lipo "$app/Contents/$binary" -verify_arch "$arch"
+        done
     done
     test -f "$app/Contents/Resources/runtime/dist/index.html"
     test -f "$app/Contents/Resources/runtime/mcp/index.mjs"
