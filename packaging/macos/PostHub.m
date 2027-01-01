@@ -18,6 +18,7 @@ static NSString *Text(NSString *english, NSString *chinese) {
 @property BOOL started;
 @property BOOL attached;
 @property BOOL checking;
+@property NSTimeInterval startupDeadline;
 @end
 
 @implementation PostHub
@@ -144,6 +145,7 @@ static NSString *Text(NSString *english, NSString *chinese) {
     self.session = [NSURLSession sessionWithConfiguration:network
                                                  delegate:self
                                             delegateQueue:NSOperationQueue.mainQueue];
+    self.startupDeadline = NSProcessInfo.processInfo.systemUptime + 90;
     [self check:0];
 }
 
@@ -237,12 +239,15 @@ static NSString *Text(NSString *english, NSString *chinese) {
             }
             if (!self.started && error.code == NSURLErrorCannotConnectToHost)
                 [self launchServer];
-            if (attempt >= 80 || (self.started && !self.server && attempt > 8)) {
+            if (NSProcessInfo.processInfo.systemUptime >= self.startupDeadline ||
+                (self.started && !self.server && attempt > 8)) {
                 [self fail:Text(@"Check the local port, the configuration folder and write access to ~/.posthub.",
                                 @"请检查本机端口、配置文件夹和 ~/.posthub 的写入权限。")];
                 return;
             }
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 150 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+            // First launch may include Rosetta translation of the bundled runtime.
+            int64_t delay = attempt < 12 ? 150 : 600;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, delay * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
                 [self check:attempt + 1];
             });
         }];
