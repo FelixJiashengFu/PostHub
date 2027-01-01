@@ -10,7 +10,11 @@ The screenshot uses an isolated demo workspace. Fresh installations have no link
 
 ## Start
 
-Install Node.js 24 or later with npm. In the repository directory run the following commands.
+**macOS** · [Universal DMG](https://github.com/FelixJiashengFu/PostHub/releases/download/v1.1.0/PostHub-v1.1.0-macOS-Universal.dmg) · [Universal PKG](https://github.com/FelixJiashengFu/PostHub/releases/download/v1.1.0/PostHub-v1.1.0-macOS-Universal.pkg) · [Installation and verification](../packaging/macos/README.md)
+
+Use either installer on macOS 13.5 or later. The Mac app bundles Node.js. It is ad hoc signed, the PKG is unsigned, and neither download is notarized. macOS may block these files.
+
+**From source**. Install Node.js 24 or later with npm. In the repository directory run the following commands.
 
 ```sh
 npm ci

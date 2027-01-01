@@ -27,7 +27,13 @@ PostHub 是一款给个人创作者使用的中英文 Web 应用。你可以把�
 
 ## 快速开始
 
-需要 [Node.js](https://nodejs.org/) 24 或更新版本及 npm。无需注册 PostHub 账号或部署云数据库。
+**Mac 版** · [下载 DMG](https://github.com/FelixJiashengFu/PostHub/releases/download/v1.1.0/PostHub-v1.1.0-macOS-Universal.dmg) · [下载 PKG](https://github.com/FelixJiashengFu/PostHub/releases/download/v1.1.0/PostHub-v1.1.0-macOS-Universal.pkg) · [SHA-256](https://github.com/FelixJiashengFu/PostHub/releases/download/v1.1.0/SHA256SUMS.txt)
+
+适用于 macOS 13.5 及以上版本，包含 Apple Silicon 和 Intel 两种架构，已内置 Node.js。任选一种格式即可。打开 DMG 后，将 PostHub 拖到「应用程序」，推出镜像，再打开应用。也可以用 PKG 安装到 `/Applications`。
+
+应用采用 ad hoc 本机签名，PKG 未签名，两个安装包均未经过 Apple 公证，系统可能拦截。请先核对文件校验值，并参考 [Apple 官方说明](https://support.apple.com/zh-cn/102445)。关闭窗口后仍会运行，按 ⌘Q 退出。应用会复用已有的同版本本机服务，数据保留在 `~/.posthub`。详见 [Mac 版使用与构建](packaging/macos/README.md)。
+
+**从源码运行**需要 [Node.js](https://nodejs.org/) 24 或更新版本及 npm。无需注册 PostHub 账号或部署云数据库。
 
 ```sh
 git clone https://github.com/FelixJiashengFu/PostHub.git
