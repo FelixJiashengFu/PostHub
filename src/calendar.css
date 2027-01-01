@@ -1,0 +1,449 @@
+.ph-cal {
+  --ph-blue: #2759ef;
+  --ph-line: #e4e8f0;
+  --ph-note: #606f89;
+  container: ph-cal / inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.ph-cal [data-tone] {
+  --tone: #2759ef;
+  --tint: #e9efff;
+}
+.ph-cal [data-tone='local'] {
+  --tone: #677692;
+  --tint: #eef1f5;
+}
+.ph-cal [data-tone='published'] {
+  --tone: #0a7c61;
+  --tint: #dff6ee;
+}
+.ph-cal [data-tone='failed'],
+.ph-cal [data-tone='partial'] {
+  --tone: #bf463c;
+  --tint: #ffeae7;
+}
+.ph-split {
+  display: grid;
+  grid-template-columns: minmax(0, 2.4fr) minmax(248px, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+.ph-cal h2 {
+  font-size: 16px;
+  letter-spacing: -0.02em;
+  margin: 0;
+  line-height: 1.5;
+}
+.ph-month-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 17px 20px;
+}
+.ph-month-head h2 {
+  margin-right: auto;
+  font-size: 19px;
+  white-space: nowrap;
+}
+.ph-month-head button:not(.btn) {
+  width: 36px;
+  border-radius: 9px;
+  color: var(--ph-note);
+}
+.ph-month-head button:not(.btn):hover:not(:disabled),
+.ph-cal .ph-row:hover {
+  background: #f6f8fc;
+}
+.ph-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-block: 1px solid var(--ph-line);
+}
+.ph-weekday {
+  text-align: center;
+  padding: 11px 0;
+  background: #f8fafd;
+  font-weight: 600;
+  color: var(--ph-note);
+  font-size: 12px;
+}
+.ph-day {
+  display: flex;
+  flex-flow: column;
+  gap: 3px;
+  position: relative;
+  border-top: 1px solid var(--ph-line);
+  padding: 36px 5px 5px;
+  min-height: 92px;
+}
+.ph-day:not(:nth-child(7n)) {
+  border-right: 1px solid var(--ph-line);
+}
+.ph-day[data-other='true'] {
+  background: #f9fafc;
+  color: #8490a4;
+}
+.ph-day:hover {
+  background: #f5f8ff;
+}
+.ph-day[data-active='true'] {
+  box-shadow: inset 0 0 0 1.5px var(--ph-blue);
+  background: #f0f5ff;
+}
+.ph-cal .ph-date {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  display: flex;
+  justify-content: start;
+  align-items: start;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 5px;
+  color: inherit;
+  outline-offset: -3px;
+}
+.ph-date > span {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+}
+.ph-date[aria-pressed='true'] > span {
+  color: var(--ph-blue);
+}
+.ph-date[aria-current] > span {
+  color: #fff;
+  background: var(--ph-blue);
+}
+.ph-cal .ph-entry,
+.ph-cal .ph-more {
+  position: relative;
+  display: block;
+  text-align: left;
+  border-radius: 5px;
+  font-size: 11px;
+  min-height: 20px;
+  padding: 2px 5px;
+  background: var(--tint);
+  color: var(--tone);
+}
+.ph-entry span {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ph-entry:hover,
+.ph-more:hover {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.ph-cal .ph-more {
+  color: var(--ph-note);
+  line-height: 16px;
+  min-height: 16px;
+  padding: 0 4px;
+}
+.ph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  padding: 16px 20px;
+  color: var(--ph-note);
+  font-size: 12px;
+}
+.ph-legend > span,
+.ph-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ph-legend [data-tone]::before,
+.ph-state::before {
+  content: '';
+  display: inline-block;
+  background: var(--tone);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.ph-zone {
+  margin-left: auto;
+}
+.ph-aside {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.ph-agenda {
+  padding: 20px;
+  min-width: 0;
+}
+.ph-agenda h2 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.ph-agenda h2 small {
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--ph-note);
+}
+.ph-empty {
+  display: grid;
+  gap: 11px;
+  padding: 38px 0;
+  justify-items: center;
+  font-size: 13px;
+  color: var(--ph-note);
+}
+.ph-empty svg {
+  color: #96a6c1;
+  stroke-width: 1.6;
+}
+.ph-agenda > .btn {
+  color: var(--ph-blue);
+  width: 100%;
+}
+.ph-timeline {
+  margin-top: 6px;
+}
+.ph-cal .ph-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  gap: 7px;
+  padding: 14px 0;
+  text-align: left;
+}
+.ph-row + .ph-row {
+  border-top: 1px solid var(--ph-line);
+}
+.ph-row-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.ph-state {
+  color: var(--tone);
+  font-size: 12px;
+  font-weight: 500;
+}
+.ph-row strong {
+  font-weight: 500;
+  line-height: 1.6;
+  font-size: 14px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ph-accounts {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ph-note);
+  font-size: 12px;
+}
+.ph-report {
+  margin-bottom: 20px;
+}
+.ph-report p {
+  margin: 0;
+  color: var(--ph-note);
+  font-size: 12px;
+  line-height: 1.75;
+  padding: 16px 20px;
+}
+.ph-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border-top: 1px solid var(--ph-line);
+  padding-top: 18px;
+}
+.ph-metrics > div {
+  padding: 0 20px;
+}
+.ph-metrics > div + div {
+  border-left: 1px solid var(--ph-line);
+}
+.ph-metrics span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--ph-note);
+}
+.ph-metrics svg {
+  color: var(--tone);
+}
+.ph-metrics strong {
+  display: block;
+  font-size: 28px;
+  margin-top: 4px;
+}
+.ph-chart h2 {
+  padding: 20px;
+}
+.ph-bars {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin: 15px 20px 0;
+  font-size: 12px;
+  color: var(--ph-note);
+  text-align: center;
+}
+.ph-pair {
+  height: 165px;
+  display: flex;
+  justify-content: center;
+  align-items: end;
+  gap: 6px;
+  margin-bottom: 9px;
+  background: repeating-linear-gradient(to top, var(--ph-line) 0 1px, transparent 1px 25%);
+}
+.ph-pair > div {
+  background: var(--ph-blue);
+  width: min(32%, 24px);
+  border-radius: 5px 5px 0 0;
+  display: flex;
+  justify-content: center;
+}
+.ph-pair > div + div {
+  background: #8596b2;
+}
+.ph-pair span {
+  position: relative;
+  top: -21px;
+  font-weight: 600;
+}
+.ph-chart .ph-legend {
+  justify-content: center;
+}
+.ph-rank {
+  margin-top: 20px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.ph-rank > div {
+  flex: 1;
+}
+.ph-rank > div > div {
+  background: #edf1f7;
+  margin-top: 5px;
+}
+.ph-rank > div > div,
+.ph-rank > div > div > div {
+  border-radius: 5px;
+  height: 5px;
+}
+.ph-rank > div > div > div {
+  background: var(--ph-blue);
+}
+.ph-recent {
+  margin-top: 20px;
+}
+.ph-recent .ph-row {
+  grid-template-columns: 215px minmax(0, 1fr) auto;
+  gap: 22px;
+}
+
+@container ph-cal (max-width: 870px) {
+  .ph-split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .ph-day {
+    min-height: 85px;
+  }
+  .ph-metrics > div {
+    padding: 0 12px;
+  }
+}
+@container ph-cal (max-width: 650px) {
+  .ph-cal .ph-recent .ph-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 7px;
+  }
+  .ph-month-head {
+    padding: 11px 12px;
+    gap: 2px;
+  }
+  .ph-month-head h2 {
+    font-size: 16px;
+  }
+  .ph-month-head .btn {
+    padding-inline: 9px;
+    font-size: 12px;
+  }
+  .ph-month-head button:not(.btn) {
+    width: 32px;
+  }
+  .ph-cal .ph-date {
+    justify-content: center;
+  }
+  .ph-weekday {
+    font-size: 11px;
+  }
+  .ph-day {
+    min-height: 58px;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+    gap: 3px;
+    padding: 33px 0 6px;
+  }
+  .ph-day .ph-entry {
+    pointer-events: none;
+    padding: 0;
+    width: 6px;
+    min-height: 6px;
+    border-radius: 50%;
+    background: var(--tone);
+  }
+  .ph-entry span {
+    display: none;
+  }
+  .ph-cal .ph-more {
+    font-size: 10px;
+    padding: 0;
+  }
+  .ph-zone {
+    margin-left: 0;
+  }
+  .ph-legend {
+    padding: 13px;
+    gap: 10px;
+  }
+  .ph-metrics {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 14px 0;
+  }
+  .ph-metrics > div:nth-child(3) {
+    border: none;
+  }
+  .ph-metrics span {
+    font-size: 12px;
+    gap: 5px;
+  }
+  .ph-report p {
+    padding: 12px;
+  }
+  .ph-bars {
+    margin: 15px 6px 0;
+    font-size: 10px;
+  }
+  .ph-pair {
+    gap: 4px;
+    height: 126px;
+  }
+  .ph-agenda {
+    padding: 16px;
+  }
+}
