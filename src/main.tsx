@@ -456,7 +456,7 @@ function App() {
             <X size={18} />
           </button>
         </div>
-        <Navigation page={page} go={(key) => go(key)} waiting={waiting} />
+        <Navigation solid={effect === 'solid'} page={page} go={(key) => go(key)} waiting={waiting} />
         <div className="asideBottom">
           <a
             className="repo"

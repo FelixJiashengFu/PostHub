@@ -34,3 +34,7 @@ node scripts/benchmark.mjs tmp/base/server/app.mjs
 ```
 
 运行 `npm run check` 还会检查缓存失效、分页结果、排期恢复、并发隔离、批次重试、浏览器账号变化、授权回调、双语界面与 MCP 客户端。
+
+## 侧栏渲染
+
+Linux 软件渲染下，玻璃动画可能触发 Chromium 的同步像素回读警告。PostHub 在独立 Worker 中检查是否为常见软件渲染器，只返回布尔值。检测超过 1 秒、使用软件渲染或选择降低透明度时，禁用滑动镜片，保留静态选中态。支持的硬件仍使用 Liquid Glass UI 原版镜片。设备型号不上传、不保存。浏览器测试单独覆盖 SwiftShader，并继续检查浏览器警告与错误。

@@ -1,4 +1,4 @@
-import { lazy, Suspense, type KeyboardEvent } from 'react'
+import { lazy, Suspense, useState, useEffect, type KeyboardEvent } from 'react'
 import { BookOpen, CalendarDays, ChartNoAxesCombined, Feather, Image, Layers3, Settings2 } from 'lucide-react'
 import { t } from './i18n'
 import './glass.css'
@@ -26,7 +26,39 @@ export const pageNames = () => ({
   guide: t('使用指南', 'Guide'),
 })
 const keys = Object.keys(icons) as Page[]
-export function Navigation({ page, go, waiting }: { page: Page; go: (page: Page) => void; waiting: number }) {
+export function Navigation({
+  page,
+  go,
+  waiting,
+  solid,
+}: {
+  page: Page
+  go: (page: Page) => void
+  waiting: number
+  solid: boolean
+}) {
+  const [motion, setMotion] = useState<'checking' | 'static' | 'animated'>('checking')
+  useEffect(() => {
+    if (solid || motion !== 'checking') return
+    const worker = new Worker(new URL('./render-cost.worker.ts', import.meta.url), { type: 'module' })
+    const deadline = window.setTimeout(() => {
+      setMotion('static')
+      worker.terminate()
+    }, 1000)
+    const stop = () => {
+      window.clearTimeout(deadline)
+      worker.terminate()
+    }
+    worker.onmessage = ({ data: software }) => {
+      setMotion(software ? 'static' : 'animated')
+      stop()
+    }
+    worker.onerror = () => {
+      setMotion('static')
+      stop()
+    }
+    return stop
+  }, [solid, motion])
   const pages = pageNames()
   function onKey(event: KeyboardEvent<HTMLDivElement>) {
     const i = keys.indexOf(page)
@@ -50,11 +82,17 @@ export function Navigation({ page, go, waiting }: { page: Page; go: (page: Page)
         aria-label={t('工作区', 'Workspace')}
         aria-orientation="vertical"
         className="navGlass relative isolate"
+        data-motion={solid ? 'static' : motion}
         data-glass-host=""
         onKeyDown={onKey}
       >
         <Suspense fallback={null}>
-          <GlassLens value={page} orientation="vertical" surface="hybrid" />
+          <GlassLens
+            disabled={solid || motion !== 'animated'}
+            value={page}
+            orientation="vertical"
+            surface="hybrid"
+          />
         </Suspense>
         {keys.map((key) => {
           const Icon = icons[key]
