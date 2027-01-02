@@ -546,7 +546,11 @@ namespace PostHubWindows
                     result.Detail = "HTTP error";
                     return result;
                 }
-                if (ex.Status == WebExceptionStatus.ConnectFailure)
+                // Some Windows network filters silently drop packets to closed loopback
+                // ports instead of returning RST. Treat a timed-out probe as "no service";
+                // if another program really owns the port, the bundled server reports
+                // that bind failure immediately with its own log output.
+                if (ex.Status == WebExceptionStatus.ConnectFailure || ex.Status == WebExceptionStatus.Timeout)
                 {
                     result.State = "Down";
                     return result;
