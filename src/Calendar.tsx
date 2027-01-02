@@ -2,8 +2,10 @@ import { t, locale } from './i18n'
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import {
   CalendarDays,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Clock3,
   Globe2,
   HardDrive,
@@ -12,6 +14,7 @@ import {
   TriangleAlert,
 } from 'lucide-react'
 import { type Post, type Channel, Logo, statuses } from './shared'
+import { summarizeWeek } from '../shared/stats.mjs'
 import './calendar.css'
 
 type Props = {
@@ -23,6 +26,7 @@ type Props = {
 
 type Entry = { post: Post; at: Date }
 const clock = new Intl.DateTimeFormat('en-GB', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' })
+const agendaPreview = 6
 
 const plusDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString()
@@ -90,6 +94,7 @@ export function Calendar({ posts, channels, open, newAt }: Props) {
   const dateLabel = new Intl.DateTimeFormat(locale(), { month: 'long', day: 'numeric', weekday: 'short' })
   const today = plusDays(new Date(), 0)
   const [selected, select] = useState(today)
+  const [expandedDay, setExpandedDay] = useState('')
   const selectedButton = useRef<HTMLButtonElement>(null)
   const focusAfterMove = useRef(false)
   useLayoutEffect(() => {
@@ -124,6 +129,9 @@ export function Calendar({ posts, channels, open, newAt }: Props) {
     days.get(key)!.push(entry)
   }
   const agenda = days.get(selected.toDateString()) || []
+  const agendaKey = selected.toDateString()
+  const expanded = expandedDay === agendaKey
+  const shownAgenda = expanded ? agenda : agenda.slice(0, agendaPreview)
   const upcoming = entries
     .filter(({ post, at }) => post.status === 'scheduled' && !sameDay(at, selected))
     .slice(0, 4)
@@ -243,7 +251,21 @@ export function Calendar({ posts, channels, open, newAt }: Props) {
               </small>
             </h2>
             {agenda.length > 0 ? (
-              <Timeline entries={agenda} channels={channels} open={open} />
+              <>
+                <Timeline entries={shownAgenda} channels={channels} open={open} />
+                {agenda.length > agendaPreview && (
+                  <button
+                    className="ph-expand"
+                    aria-expanded={expanded}
+                    onClick={() => setExpandedDay(expanded ? '' : agendaKey)}
+                  >
+                    {expanded
+                      ? t('收起', 'Show less')
+                      : t('展开全部 ', 'Show all ') + agenda.length + t(' 条', ' posts')}
+                    {expanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                  </button>
+                )}
+              </>
             ) : (
               <div className="ph-empty">
                 <CalendarDays size={26} />
@@ -272,39 +294,23 @@ export function Calendar({ posts, channels, open, newAt }: Props) {
 export function Stats({ posts, channels, open }: Props) {
   const [offset, setOffset] = useState(0)
   const today = plusDays(new Date(), 0)
-  const week = Array.from({ length: 7 }, (_, i) => ({
-    date: plusDays(today, 7 * offset + i - 6),
-    external: 0,
-    local: 0,
-  }))
-  const totals = new Map<string, number>()
-  const successes: Entry[] = []
+  const week = Array.from({ length: 7 }, (_, i) => plusDays(today, 7 * offset + i - 6))
+  const summary = summarizeWeek(posts, week)
+  const successes = summary.successes as Entry[]
   let pending = 0
   let failed = 0
 
   for (const post of posts) {
     if (post.status === 'draft') continue
-    let latest = 0
     for (const d of post.deliveries) {
       if (d.channelId !== 'local') {
         if (d.status === 'failed') failed++
         if (d.status === 'pending' || d.status === 'publishing') pending++
       }
-      if (d.status !== 'published' || !d.publishedAt) continue
-      const at = new Date(d.publishedAt)
-      const day = week.find((item) => sameDay(item.date, at))
-      if (!day) continue
-      latest = Math.max(latest, at.getTime())
-      day[d.channelId === 'local' ? 'local' : 'external']++
-      totals.set(d.channelId, (totals.get(d.channelId) || 0) + 1)
     }
-    if (latest) successes.push({ post, at: new Date(latest) })
   }
-  successes.sort((a, b) => b.at.getTime() - a.at.getTime())
-  const maximum = Math.max(1, ...week.flatMap((d) => [d.external, d.local]))
-  const ranking = [...totals.entries()].filter(([id]) => id !== 'local').sort(([, a], [, b]) => b - a)
-  const external = week.reduce((n, d) => n + d.external, 0)
-  const local = totals.get('local') || 0
+  const maximum = Math.max(1, ...summary.daily.flatMap((d) => [d.external, d.local]))
+  const { ranking, external, local } = summary
   const metrics = [
     { text: t('外部发布成功', 'Sent to platforms'), value: external, Icon: Send, tone: 'published' },
     { text: t('本地试发成功', 'Local tests'), value: local, Icon: HardDrive, tone: 'local' },
@@ -316,7 +322,7 @@ export function Stats({ posts, channels, open }: Props) {
       <section className="card ph-report">
         <div className="ph-month-head">
           <h2 aria-live="polite">
-            {shortDate(week[0].date)} – {shortDate(week[6].date)}
+            {shortDate(week[0])} – {shortDate(week[6])}
           </h2>
           <button className="btn" disabled={offset === 0} onClick={() => setOffset(0)}>
             {t('近 7 天', 'Last 7 days')}
@@ -354,7 +360,7 @@ export function Stats({ posts, channels, open }: Props) {
         <section className="card ph-chart">
           <h2>{t('每日成功次数', 'Daily deliveries')}</h2>
           <div className="ph-bars">
-            {week.map(({ date, external, local }) => {
+            {summary.daily.map(({ date, external, local }) => {
               const report =
                 date.toLocaleDateString(locale()) +
                 t('，外部发布 ', ', external deliveries ') +

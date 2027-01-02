@@ -810,6 +810,20 @@ input::placeholder {
   margin-top: 9px;
   font-size: 13px;
 }
+.checks p.limitWarning {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  color: #a02a3a;
+  background: #fff1f3;
+  border-radius: 9px;
+  padding: 9px 11px;
+  line-height: 1.6;
+}
+.limitWarning svg {
+  flex: none;
+  margin-top: 2px;
+}
 .emoji {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
@@ -870,6 +884,68 @@ body:has(dialog[open]) {
   width: 100%;
   font-weight: 500;
 }
+.modal label select {
+  width: 100%;
+  font-weight: 500;
+}
+.channelField {
+  margin-top: 16px;
+}
+.channelField input:not([type='file']),
+.channelField select {
+  width: 100%;
+  font-weight: 500;
+}
+.channelField .fieldTitle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 0;
+}
+.channelField .secretField,
+.channelField > select {
+  margin-top: 7px;
+}
+.fieldTitle code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: #78859e;
+  background: #f1f4fa;
+  border-radius: 5px;
+  padding: 2px 5px;
+}
+.fieldHint {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.6;
+}
+.secretField {
+  position: relative;
+  display: block;
+}
+.secretField input {
+  padding-right: 44px;
+}
+.secretField > button {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  width: 32px;
+  min-height: 30px;
+  transform: translateY(-50%);
+  border-radius: 7px;
+  color: var(--muted);
+}
+.secretField > button:hover {
+  color: var(--ink);
+  background: var(--soft);
+}
 .modal p.hint {
   font-size: 12px;
   display: flex;
@@ -878,6 +954,14 @@ body:has(dialog[open]) {
   padding: 12px;
   background: var(--soft);
   border-radius: 10px;
+}
+.modal p.aboutVersion {
+  margin: 18px 0 0;
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+  color: #8490a4;
+  font-size: 11.5px;
+  text-align: center;
 }
 .picker,
 .collection {
@@ -990,6 +1074,24 @@ body:has(dialog[open]) {
   padding: 0 13px;
   color: #56627c;
   font-size: 13px;
+  gap: 5px;
+}
+.tabCount {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: #edf1f7;
+  color: #75829a;
+  font-size: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.tabs button[aria-pressed='true'] .tabCount {
+  background: #ffffffcc;
+  color: var(--accent);
 }
 .tabs button[aria-pressed='true'] {
   color: var(--accent);
@@ -1014,6 +1116,20 @@ body:has(dialog[open]) {
 }
 .search:focus-within {
   border-color: var(--accent);
+}
+.clearFilter {
+  flex: none;
+  width: 38px;
+  min-height: 38px;
+  border: 1px solid #dce1ec;
+  border-radius: 10px;
+  color: var(--muted);
+  background: #fff;
+}
+.clearFilter:hover {
+  color: var(--ink);
+  background: #f8faff;
+  border-color: #bfcae2;
 }
 .blank {
   color: var(--muted);

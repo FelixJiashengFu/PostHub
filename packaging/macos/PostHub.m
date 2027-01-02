@@ -60,6 +60,9 @@ static NSString *Text(NSString *english, NSString *chinese) {
     NSApp.windowsMenu = window;
     NSMenu *help = section(Text(@"Help", @"帮助"));
     [help addItemWithTitle:Text(@"PostHub Guide", @"PostHub 使用指南") action:@selector(guide:) keyEquivalent:@""];
+    [help addItemWithTitle:Text(@"Check for Updates", @"查看更新")
+                    action:@selector(releases:)
+             keyEquivalent:@""];
     [help addItemWithTitle:Text(@"Open Configuration Folder", @"打开配置文件夹")
                     action:@selector(configFolder:)
              keyEquivalent:@""];
@@ -79,6 +82,11 @@ static NSString *Text(NSString *english, NSString *chinese) {
 - (void)guide:(id)sender {
     [NSWorkspace.sharedWorkspace
         openURL:[NSURL URLWithString:@"https://github.com/FelixJiashengFu/PostHub#readme"]];
+}
+
+- (void)releases:(id)sender {
+    [NSWorkspace.sharedWorkspace
+        openURL:[NSURL URLWithString:@"https://github.com/FelixJiashengFu/PostHub/releases/latest"]];
 }
 
 - (void)configFolder:(id)sender {

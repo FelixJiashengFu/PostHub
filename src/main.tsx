@@ -641,6 +641,9 @@ function App() {
               <button className="primary">{t('保存', 'Save')}</button>
             </div>
           </form>
+          <p className="aboutVersion">
+            PostHub v{__APP_VERSION__} · {t('数据保存在本机', 'Data stays on this device')}
+          </p>
         </Modal>
       )}
       {confirm && (

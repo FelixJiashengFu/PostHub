@@ -1,5 +1,5 @@
 import { t, locale, message } from './i18n'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { X, HardDrive, CloudUpload, ImagePlus } from 'lucide-react'
 import {
   SiX,
@@ -134,6 +134,17 @@ export const localTime = (date: Date) =>
 export const errorText = (err: unknown) =>
   err instanceof Error ? message(err.message) : t('操作失败，请重试', 'Something went wrong. Try again.')
 export const mediaUrl = (id: string) => '/api/media/' + encodeURIComponent(id)
+export function useCopyFeedback(duration = 1600) {
+  const [copied, setCopied] = useState(false)
+  const timer = useRef<number>(0)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const mark = () => {
+    setCopied(true)
+    clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => setCopied(false), duration)
+  }
+  return [copied, mark] as const
+}
 export async function api<T>(
   url: string,
   method = 'GET',

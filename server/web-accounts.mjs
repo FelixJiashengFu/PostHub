@@ -4,6 +4,7 @@ import { accessSync, constants, existsSync, readFileSync, writeFileSync, renameS
 import { join, isAbsolute } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
+import { version } from './version.mjs'
 
 const profiles = {
   x: {
@@ -187,7 +188,7 @@ async function withChrome(path, work) {
   if (!path || !isAbsolute(path)) throw problem('请先配置 Chrome 连接器。', 409)
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
   const { StdioClientTransport } = await import('@modelcontextprotocol/sdk/client/stdio.js')
-  const client = new Client({ name: 'posthub-browser', version: '1.1.0' })
+  const client = new Client({ name: 'posthub-browser', version })
   try {
     accessSync(path, constants.R_OK)
     await client.connect(
