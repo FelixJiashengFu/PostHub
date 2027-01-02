@@ -131,6 +131,8 @@ Windows 安装包需要 Node.js 24+、.NET Framework 4.8 与 Inno Setup 6.3+ 或
 .\packaging\windows\verify.ps1 packaging\windows\out
 ```
 
+如果系统禁止运行本地 PowerShell 脚本，可在命令前加 `powershell -NoProfile -ExecutionPolicy Bypass -File`（只对本次进程生效）。
+
 脚本会下载固定版本的 Node.js 与 WebView2 SDK 并校验 SHA-256，产物为 `Setup.exe`、免安装 ZIP 和 `SHA256SUMS.txt`。详见 [Windows 版使用与构建](packaging/windows/README.md)。
 
 ## 组件与致谢

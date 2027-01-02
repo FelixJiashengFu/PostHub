@@ -80,7 +80,7 @@ function Get-RemoteFile {
 
 function Copy-RequiredFile {
     param([string]$Source, [string]$Destination, [string]$Label)
-    if (-not (Test-Path -LiteralPath $Source)) { throw "Missing $Label: $Source" }
+    if (-not (Test-Path -LiteralPath $Source)) { throw "Missing ${Label}: $Source" }
     Copy-Item -LiteralPath $Source -Destination $Destination -Force
 }
 

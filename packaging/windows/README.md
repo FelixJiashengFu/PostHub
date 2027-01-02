@@ -76,6 +76,8 @@ PostHub.exe --help
 .\packaging\windows\verify.ps1 packaging\windows\out
 ```
 
+如果系统禁止运行本地 PowerShell 脚本，可在命令前加 `powershell -NoProfile -ExecutionPolicy Bypass -File`（只对本次进程生效）。
+
 输出目录必须是新的。脚本会：
 
 1. 用 `git archive` 取出已提交的源码，运行 `npm ci --ignore-scripts --no-fund`、`npm run build` 和 `npm run stage`，再把运行文件和生产依赖放入应用目录。
@@ -99,4 +101,4 @@ PostHub 1.3.0 for Windows 10/11 x64 is distributed as an Inno Setup installer an
 
 Data remains in `%USERPROFILE%\.posthub`; the installed app reads `.env` and writes logs in `%APPDATA%\PostHub`, and WebView2 data is in `%LOCALAPPDATA%\PostHub\WebView2`. The tray menu opens the configuration folder and toggles startup at sign-in. The bundled MCP runtime is at `runtime\node.exe` and `runtime\mcp\index.mjs` under the install folder. Start the desktop app before using MCP so the client reuses its service and configuration; see the [MCP guide](../../docs/mcp.md) for details.
 
-To build, use Windows 10/11 x64 with Node.js 24+, npm, .NET Framework 4.8 and Inno Setup 6.3+ or 7. Run `packaging\windows\build.ps1 packaging\windows\out` from a clean, committed checkout, then `packaging\windows\verify.ps1 packaging\windows\out`. The scripts verify pinned Node.js and WebView2 downloads, build the app and installer, and check versions, contents, licenses and the bundled runtime. See [the English guide](../../docs/README.en.md) for installation and MCP configuration.
+To build, use Windows 10/11 x64 with Node.js 24+, npm, .NET Framework 4.8 and Inno Setup 6.3+ or 7. Run `packaging\windows\build.ps1 packaging\windows\out` from a clean, committed checkout, then `packaging\windows\verify.ps1 packaging\windows\out`. If your PowerShell policy blocks local scripts, prefix the command with `powershell -NoProfile -ExecutionPolicy Bypass -File` for that process only. The scripts verify pinned Node.js and WebView2 downloads, build the app and installer, and check versions, contents, licenses and the bundled runtime. See [the English guide](../../docs/README.en.md) for installation and MCP configuration.
