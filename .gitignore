@@ -20,3 +20,5 @@ browser-accounts.json*
 bluesky-oauth.json*
 
 video-plan.json
+packaging/windows/.cache/
+packaging/windows/out/

@@ -13,6 +13,19 @@ node -p 'require("node:path").resolve("mcp/index.mjs")'
 
 把下方示例中的 Node 路径、脚本路径替换为实际输出。MCP 客户端会自行启动脚本。如果希望服务在首次工具调用时按需启动，请设置下方的 `POSTHUB_AUTOSTART`。无需在终端另开一个常驻的 `npm run mcp` 进程。
 
+### Windows 路径
+
+在 Windows PowerShell 中，可从源码目录运行以下命令取得路径：
+
+```powershell
+(Get-Command node).Source
+(Resolve-Path .\mcp\index.mjs).Path
+```
+
+安装版已经自带 Node.js 和 MCP 脚本，无需另外安装 Node.js。默认路径是 `%LOCALAPPDATA%\Programs\PostHub\runtime\node.exe` 和 `%LOCALAPPDATA%\Programs\PostHub\runtime\mcp\index.mjs`；如果安装时选择了为所有用户安装，则位于 `C:\Program Files\PostHub\runtime\`。配置 Codex 或 Claude Desktop 时请填入展开后的绝对路径；在 TOML 中可使用正斜杠（例如 `C:/Users/you/AppData/Local/Programs/PostHub/runtime/node.exe`），或在 JSON 中转义反斜杠。
+
+使用安装版时，建议先启动 PostHub 桌面应用：它读取 `%APPDATA%\PostHub\.env` 并启动同版本服务，MCP 会复用该服务。只通过 MCP 按需启动服务时，MCP 进程不会读取桌面应用的 `.env`，请在客户端环境变量中设置所需选项（如 `POSTHUB_PORT`、`POSTHUB_CHROME_MCP`）。
+
 ### Codex
 
 在 `~/.codex/config.toml` 添加以下设置，并保留其他服务配置。[Codex 官方配置说明](https://developers.openai.com/codex/mcp)
@@ -81,7 +94,7 @@ POSTHUB_AUTOSTART = "1"
 - `record_web_receipt` 在上述参数之外还需要 `confirmed: true` 和已发布作品的 `url`。系统检查准备记录、草稿版本和平台链接格式。不要登记尚未确认的帖子。多个目标逐一处理，每次登记后重新取得最新版本。
 - `get_video_plan` 和 `prepare_video_drafts` 用于[按画幅生成草稿](browser.md#可复用的视频分发清单)。同一个 `batchId` 用于同一批次，重试时原样传回，避免重复生成。
 
-在代码仓库以外长期使用时，可先运行 `npm run build`，再用 `npm run stage -- /absolute/path/to/new-directory` 生成独立运行目录，指向其中的 `mcp/index.mjs`。打包不会复制 `.env`、工作区或任何账号配置。若需要网页核对，在运行目录另行配置 `POSTHUB_CHROME_MCP`。
+在代码仓库以外长期使用时，可先运行 `npm run build`，再用 `npm run stage -- /absolute/path/to/new-directory` 生成独立运行目录，指向其中的 `mcp/index.mjs`。Windows PowerShell 中可使用 `npm run stage -- C:\path\to\new-directory`。打包不会复制 `.env`、工作区或任何账号配置。若需要网页核对，在运行目录另行配置 `POSTHUB_CHROME_MCP`。Windows 安装版已经包含这份独立运行目录，位于安装目录的 `runtime\` 下。
 
 ## 按需开启发布
 

@@ -5,7 +5,9 @@
   <p>A local-first social publishing studio with a calendar, a persistent queue and optional MCP tools.</p>
   <p>
     <a href="https://github.com/FelixJiashengFu/PostHub/actions/workflows/checks.yml"><img alt="Checks" src="https://github.com/FelixJiashengFu/PostHub/actions/workflows/checks.yml/badge.svg" /></a>
+    <a href="https://github.com/FelixJiashengFu/PostHub/actions/workflows/windows.yml"><img alt="Windows package" src="https://github.com/FelixJiashengFu/PostHub/actions/workflows/windows.yml/badge.svg" /></a>
     <img alt="Node.js 24+" src="https://img.shields.io/badge/Node.js-24%2B-177654" />
+    <img alt="Windows 10+" src="https://img.shields.io/badge/Windows-10%2B-0078D4" />
     <img alt="SQLite" src="https://img.shields.io/badge/storage-SQLite-2457DB" />
     <img alt="MCP" src="https://img.shields.io/badge/MCP-stdio-19233B" />
   </p>
@@ -18,26 +20,27 @@ PostHub 是一款给个人创作者使用的中英文 Web 应用。你可以把�
 
 截图中的文章与排期是本地演示数据。全新工作区没有预置帖子、社交账号或发布任务。
 
-## 1.2 版
+## 1.3 版
 
-- **发布日历**：同一天帖子较多时，右侧议程默认只显示前 6 条，可展开全部或收起，长列表不再拉长页面。
-- **全部帖子与素材库**：标签页显示各状态或分类的数量；有搜索或筛选条件时可一键清除；空结果会区分「筛选无结果」与「确实为空」。
-- **渠道管理**：自动发布配置表单的每个字段在中英文界面下都有名称和填写说明，输入框提供占位示例（placeholder），密钥类字段可切换显示或隐藏。支持字段包括 X（`X_USER_TOKEN`）、Bluesky（`BLUESKY_HANDLE`、`BLUESKY_APP_PASSWORD`）、Mastodon（`MASTODON_URL`、`MASTODON_ACCESS_TOKEN`）、Telegram（`TELEGRAM_BOT_TOKEN`、`TELEGRAM_CHAT_ID`）、YouTube（`YOUTUBE_CLIENT_ID`、`YOUTUBE_CLIENT_SECRET`、`YOUTUBE_REFRESH_TOKEN`、`YOUTUBE_PRIVACY_STATUS`）、Instagram（`INSTAGRAM_USER_ID`、`INSTAGRAM_ACCESS_TOKEN`）、Facebook（`FACEBOOK_PAGE_ID`、`FACEBOOK_PAGE_TOKEN`）、Threads（`THREADS_USER_ID`、`THREADS_ACCESS_TOKEN`）、LinkedIn（`LINKEDIN_PERSON_ID`、`LINKEDIN_ACCESS_TOKEN`）和 Pinterest（`PINTEREST_BOARD_ID`、`PINTEREST_ACCESS_TOKEN`）。凭据仍保存在本机明文 `~/.posthub/channels.json`（新建时权限 `0600`）。
-- **创作台**：所选渠道字数超限时，「发布提示」会列出超出字数的渠道与超出的字数，不阻止先保存草稿；复制文案后，图标或按钮显示已复制反馈；在文本框内按 ⌘/Ctrl+Enter 会触发主按钮（发布、排期或准备网页发布），与点击主按钮一样先弹出确认。未选择可发布渠道或内容为空时，沿用主按钮的校验提示。
-- **发布统计**：修正「本地试发成功」的统计口径，现在按所选 7 天统计，与「外部发布成功」和说明文字一致。
-- **版本与展示**：版本号统一为 1.2.0（`package.json`、服务健康检查与 MCP 客户端）；「个人工作区」弹窗底部显示当前版本；Mac 应用的帮助菜单新增「查看更新 / Check for Updates」，可打开 [GitHub Releases](https://github.com/FelixJiashengFu/PostHub/releases/latest) 页面。
-- 中英文界面、液态玻璃侧栏、本地试发、发帖前的[网页账号核对](docs/browser.md)（检测到切号时中止）与 Bluesky OAuth 保持不变；[MCP 工具](docs/mcp.md)仍支持按需启动、受限目录素材导入、分平台视频草稿和网页回执，每项能力独立开启。
-- 队列并发与补发沿用 1.1：不同渠道最多 3 路并行、同一渠道按顺序发送，休眠、关机或停止服务期间错过的任务会在恢复后补发；HTTP 304 与 Mac Universal DMG/PKG 安装包同样保留。[1.1 的性能测试](docs/performance.md)可作参考，本版未重新测量性能。
+- **Windows 安装包与托盘应用**：新增 Windows 10/11 x64 的原生通知区域应用，同时提供 Inno Setup 安装包（`Setup.exe`）和免安装 ZIP。应用内置 Node.js 24.24.0 与生产依赖，无需另外安装 Node.js 或 npm。首次启动默认在通知区域运行；托盘菜单可以打开创作台、打开配置文件夹、切换「登录 Windows 时自动启动」、检查更新或退出。安装程序默认勾选登录时后台启动，也可取消。
+- **内置窗口与浏览器回退**：创作台显示在 Microsoft Edge WebView2 窗口中；缺少 WebView2 Runtime 或初始化失败时，自动改用默认浏览器打开，服务继续在通知区域运行。关闭窗口只会隐藏；使用托盘的「退出」或 `PostHub.exe --quit` 才会停止应用自己启动的服务，已运行的同版本 PostHub 服务会被复用。
+- **干净退出与 Windows 测试**：服务在 `POSTHUB_STDIN_CONTROL=1` 时响应父进程的控制，使桌面应用和 MCP 按需启动的服务都能干净退出；修复升级测试在 Windows 上的清理顺序。`npm test` 现在可在 Windows 完整运行，并新增 `tests/runtime.test.mjs` 和 Windows 打包工作流。
+- **数据位置与升级**：Windows 应用的数据继续位于 `%USERPROFILE%\.posthub`，配置与日志位于 `%APPDATA%\PostHub`，WebView2 数据位于 `%LOCALAPPDATA%\PostHub\WebView2`。升级安装会先请求已有应用退出，保留草稿、素材、凭据和排期。安装包不包含个人数据或平台凭据。
+- 1.2 的发布日历、全部帖子、素材库、渠道管理、创作台提示与发布统计改进保持不变；1.1 的队列并发与补发、HTTP 304 和 Mac Universal DMG/PKG 也继续可用。macOS 安装包仍为 [v1.2.0](https://github.com/FelixJiashengFu/PostHub/releases/tag/v1.2.0)；本版未在 Mac 上重新构建或签名安装包。详见 [1.3.0 发布说明](docs/release-notes-1.3.0.md)。
 
 ## 快速开始
 
+**Windows 版** · [下载安装包](https://github.com/FelixJiashengFu/PostHub/releases/download/v1.3.0/PostHub-v1.3.0-Windows-x64-Setup.exe) · [下载 ZIP](https://github.com/FelixJiashengFu/PostHub/releases/download/v1.3.0/PostHub-v1.3.0-Windows-x64.zip) · [SHA-256](https://github.com/FelixJiashengFu/PostHub/releases/download/v1.3.0/SHA256SUMS.txt)
+
+适用于 Windows 10/11 x64，内置 Node.js 24.24.0 与生产依赖，无需另外安装 Node.js。下载后运行 `Setup.exe`，按向导安装。安装程序默认安装到当前用户的 `%LOCALAPPDATA%\Programs\PostHub`，无需管理员权限；也可以在安装时选择为所有用户安装。安装包目前未做代码签名，Windows SmartScreen 可能提示未知发布者，请先核对 SHA-256。内置窗口需要 Microsoft Edge WebView2 Runtime（Windows 11 通常已自带；缺少时会自动使用默认浏览器）。安装程序默认勾选「登录 Windows 时在后台启动 PostHub」，可在安装时取消，之后也能在托盘菜单中切换。详见 [Windows 版使用与构建](packaging/windows/README.md)。
+
 **Mac 版** · [下载 DMG](https://github.com/FelixJiashengFu/PostHub/releases/download/v1.2.0/PostHub-v1.2.0-macOS-Universal.dmg) · [下载 PKG](https://github.com/FelixJiashengFu/PostHub/releases/download/v1.2.0/PostHub-v1.2.0-macOS-Universal.pkg) · [SHA-256](https://github.com/FelixJiashengFu/PostHub/releases/download/v1.2.0/SHA256SUMS.txt)
 
-适用于 macOS 13.5 及以上版本，包含 Apple Silicon 和 Intel 两种架构，已内置 Node.js。任选一种格式即可。打开 DMG 后，将 PostHub 拖到「应用程序」，推出镜像，再打开应用。也可以用 PKG 安装到 `/Applications`。
+适用于 macOS 13.5 及以上版本，包含 Apple Silicon 和 Intel 两种架构，已内置 Node.js。任选一种格式即可。打开 DMG 后，将 PostHub 拖到「应用程序」，推出镜像，再打开应用。也可以用 PKG 安装到 `/Applications`。macOS 安装包目前为 v1.2.0；本版的 Windows 支持和服务退出改进已包含在源码中，可在 Mac 上从源码运行，但未重新构建或签名 macOS 安装包。
 
 应用采用 ad hoc 本机签名，PKG 未签名，两个安装包均未经过 Apple 公证，系统可能拦截。请先核对文件校验值，并参考 [Apple 官方说明](https://support.apple.com/zh-cn/102445)。关闭窗口后仍会运行，按 ⌘Q 退出。应用会复用已有的同版本本机服务，数据保留在 `~/.posthub`。详见 [Mac 版使用与构建](packaging/macos/README.md)。
 
-**从源码运行**需要 [Node.js](https://nodejs.org/) 24 或更新版本及 npm。无需注册 PostHub 账号或部署云数据库。
+**从源码运行**需要 [Node.js](https://nodejs.org/) 24 或更新版本及 npm。无需注册 PostHub 账号或部署云数据库。在 Windows 上可在 PowerShell 中运行相同命令；源码服务读取仓库中的 `.env`，安装版则读取 `%APPDATA%\PostHub\.env`。
 
 ```sh
 git clone https://github.com/FelixJiashengFu/PostHub.git
@@ -98,8 +101,10 @@ npm start
 | 网页账号标识与核对时间 | `~/.posthub/browser-accounts.json` |
 | Bluesky 授权文件 | `~/.posthub/bluesky-oauth.json` |
 | 自定义视频分发清单 | `~/.posthub/video-plan.json` |
+| Windows 安装版的配置、`.env` 与日志 | `%APPDATA%\PostHub` |
+| Windows 安装版的 WebView2 数据 | `%LOCALAPPDATA%\PostHub\WebView2` |
 
-此版本面向可信的个人电脑，只监听 `127.0.0.1`，没有多用户登录隔离。本机程序可以访问本地 API。请勿将端口转发或代理到公网。界面保存的凭据是本机明文文件，在 macOS 和 Linux 上新建时权限为 `0600`。也可使用环境变量。不要将数据目录、凭据、素材或带有私密内容的截图提交到仓库。
+此版本面向可信的个人电脑，只监听 `127.0.0.1`，没有多用户登录隔离。本机程序可以访问本地 API。请勿将端口转发或代理到公网。界面保存的凭据是本机明文文件，在 macOS 和 Linux 上新建时权限为 `0600`；Windows 使用当前用户配置目录的访问控制，不设置 Unix 权限位。也可使用环境变量。不要将数据目录、凭据、素材或带有私密内容的截图提交到仓库。
 
 设置 `POSTHUB_PORT` 可更换端口，`POSTHUB_DATA_DIR` 可指定仓库之外的绝对路径。每个数据目录只运行一个实例。按 Control+C 停止服务后，备份整个数据目录。恢复旧备份前请确认其中没有已在其他设备发过的排期。
 
@@ -119,9 +124,18 @@ npm run stage -- /path/to/new-folder  # 构建后将运行文件和生产依赖�
 
 本机界面测试使用已安装的 Chrome。CI 使用 Playwright 安装的 Chromium。浏览器测试使用临时数据目录。平台适配器测试使用模拟响应，无法证明某个真实账号已具备发布权限，也不依赖真实凭据。
 
+Windows 安装包需要 Node.js 24+、.NET Framework 4.8 与 Inno Setup 6.3+ 或 7；构建脚本只打包已提交的 `HEAD`，请先提交改动：
+
+```powershell
+.\packaging\windows\build.ps1 packaging\windows\out
+.\packaging\windows\verify.ps1 packaging\windows\out
+```
+
+脚本会下载固定版本的 Node.js 与 WebView2 SDK 并校验 SHA-256，产物为 `Setup.exe`、免安装 ZIP 和 `SHA256SUMS.txt`。详见 [Windows 版使用与构建](packaging/windows/README.md)。
+
 ## 组件与致谢
 
-侧栏采用 [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) 的 GlassLens，按[上游 MIT 许可](src/components/liquid-glass/LICENSE)保留原始文件和版权声明。字体为 Manrope，图标来自 Lucide 与 Simple Icons。平台名称及标识归各自权利人所有。
+侧栏采用 [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) 的 GlassLens，按[上游 MIT 许可](src/components/liquid-glass/LICENSE)保留原始文件和版权声明。字体为 Manrope，图标来自 Lucide 与 Simple Icons。Windows 应用使用 Microsoft Edge WebView2（BSD 许可证）并内置 Node.js 24.24.0。安装包在 `licenses/` 中附带相关许可证文本。平台名称及标识归各自权利人所有。
 
 ## English
 

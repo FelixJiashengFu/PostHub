@@ -13,23 +13,31 @@ import { createQueue } from '../server/queue.mjs'
 
 const draft = { text: 'Studio', mediaIds: [], channelIds: ['x'], scheduledAt: null }
 const due = '2026-01-01T00:00:00.000Z'
-const folder = (t) => {
-  const path = mkdtempSync(join(tmpdir(), 'posthub-upgrade-'))
-  t.after(() => rmSync(path, { recursive: true, force: true }))
-  return path
-}
+const folder = () => mkdtempSync(join(tmpdir(), 'posthub-upgrade-'))
+const cleanup = (path) => rmSync(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
 async function fixture(t, options = {}) {
-  const directory = folder(t)
+  const directory = folder()
   const env = process.env
   process.env = {}
-  const { app, store, queue } = createApp({ directory, port: 0, ...options })
-  const server = app.listen(0, '127.0.0.1')
-  await once(server, 'listening')
+  let app, store, queue, server
+  try {
+    ;({ app, store, queue } = createApp({ directory, port: 0, ...options }))
+    server = app.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+  } catch (error) {
+    if (server) await new Promise((r) => server.close(r))
+    if (queue) await queue.stop()
+    if (store) store.close()
+    process.env = env
+    cleanup(directory)
+    throw error
+  }
   t.after(async () => {
     await new Promise((r) => server.close(r))
     await queue.stop()
     store.close()
     process.env = env
+    cleanup(directory)
   })
   const origin = 'http://127.0.0.1:' + server.address().port
   async function api(path, method = 'GET', data, expected = 200, headers = {}) {
@@ -171,7 +179,8 @@ test('draining a worker never claims new jobs until restart', async (t) => {
 })
 
 test('browser verification stores only identity and time, rejects account switches and clears on unlink', async (t) => {
-  const root = folder(t)
+  const root = folder()
+  t.after(() => cleanup(root))
   let user = 'example'
   const web = makeWebAccounts(root, { probe: async () => user })
   await assert.rejects(web.verify('x'), { status: 409 })
@@ -266,7 +275,8 @@ test('web receipts reject drafts, arbitrary domains and mismatched authors', () 
 })
 
 test('Bluesky OAuth callback binds only its own subject, persists and revokes without exposing grant data', async (t) => {
-  const root = folder(t)
+  const root = folder()
+  t.after(() => cleanup(root))
   let expected = 'did:plc:example'
   const stateHandle = 'demo.example'
   const create = ({ stores, metadata }) => {

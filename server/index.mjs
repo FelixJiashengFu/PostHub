@@ -46,5 +46,20 @@ server.listen(port, '127.0.0.1', () => {
   }
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
+  if (process.env.POSTHUB_STDIN_CONTROL === '1') {
+    // Used by the Windows tray app. Writing "shutdown" or closing stdin stops this process.
+    let pending = ''
+    process.stdin.setEncoding('utf8')
+    process.stdin.on('data', (chunk) => {
+      pending += chunk
+      const lines = pending.split(/\r?\n/)
+      pending = lines.pop()
+      if (lines.some((line) => line.trim() === 'shutdown')) stop()
+      if (pending.length > 64) pending = pending.slice(-64)
+    })
+    process.stdin.on('end', stop)
+    process.stdin.on('error', stop)
+    process.stdin.resume()
+  }
   console.log('PostHub  →  http://127.0.0.1:' + port)
 })

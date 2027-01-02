@@ -8,24 +8,25 @@ A bilingual social publishing studio for one person on one computer. Compose pos
 
 The screenshot uses an isolated demo workspace. Fresh installations have no linked accounts or scheduled posts.
 
-## What’s new in 1.2
+## What’s new in 1.3
 
-- **Calendar.** When a day has many posts, the agenda on the right shows the first six and can expand to all or collapse again, so long lists no longer stretch the page.
-- **All posts and Media library.** Tabs show counts for each status or media type. A single action clears an active search or filter, and empty-state copy distinguishes “no matches” from “nothing here yet”.
-- **Channels.** Every automatic-publishing field now has a label in both interface languages and guidance, and text inputs add placeholder examples. Secret fields can be revealed or hidden. Credentials are still stored as plain text in `~/.posthub/channels.json`, with permissions `0600` when the file is created.
-- **Studio.** When selected channels exceed their character limits, Publishing tips identifies each affected channel and the overage without blocking a draft save. Copy actions show a copied state on the icon or button. Press ⌘/Ctrl+Enter in the caption box to trigger the primary action (Publish, Schedule or Prepare post). It opens the same confirmation first and falls back to the same validation when no publishable channel or content is selected.
-- **Analytics.** The Local tests metric now uses the selected seven-day window, matching the Sent to platforms metric and the explanatory text.
-- **Version.** The version is 1.2.0 in `package.json`, the health check and the MCP client. The Personal workspace dialog shows the current version at the bottom, and the macOS Help menu includes Check for Updates, which opens [GitHub Releases](https://github.com/FelixJiashengFu/PostHub/releases/latest).
-
-The bilingual interface, glass sidebar, Local test, browser profile checks, Bluesky OAuth, optional MCP tools, queue concurrency and catch-up, HTTP 304 responses for unchanged workspaces, and the universal DMG/PKG installers remain as in 1.1.
+- **Windows installer and tray app.** PostHub now ships a Windows 10/11 x64 desktop app with a native notification-area shell, an Inno Setup installer and a portable ZIP. The app bundles Node.js 24.24.0 and production dependencies, so no separate Node.js or npm installation is needed. On first launch it sits in the notification area; the tray menu opens the studio, opens the configuration folder, toggles **Start PostHub at sign-in**, checks for updates and quits. Setup selects background startup at sign-in by default and lets you clear it.
+- **Embedded window with browser fallback.** The studio opens in a Microsoft Edge WebView2 window. If the WebView2 Runtime is missing or initialization fails, PostHub opens it in your default browser while the service keeps running in the tray. Closing the window hides it; choose **Quit** in the tray or run `PostHub.exe --quit` to stop the server this app started. An already-running matching PostHub service is reused.
+- **Clean shutdown and Windows tests.** With `POSTHUB_STDIN_CONTROL=1`, the service now stops cleanly when its parent closes control input, so the desktop app and MCP-launched servers can shut down. The upgrade test cleanup order was fixed for Windows. `npm test` now runs fully on Windows, and a Windows packaging workflow was added.
+- **Data and upgrades.** Windows data stays in `%USERPROFILE%\.posthub`; app configuration and logs are in `%APPDATA%\PostHub`, and WebView2 data in `%LOCALAPPDATA%\PostHub\WebView2`. The installer asks a running copy to quit before upgrading and keeps drafts, media, credentials and schedules. Installers contain no personal data or platform credentials.
+- The Calendar, All posts, Media library, Channels and Studio improvements from 1.2 remain. The universal macOS DMG/PKG installers remain at [v1.2.0](https://github.com/FelixJiashengFu/PostHub/releases/tag/v1.2.0); this release did not rebuild or sign macOS installers and can be run from source on macOS. See the [1.3.0 release notes](release-notes-1.3.0.md).
 
 ## Start
 
+**Windows** · [Installer](https://github.com/FelixJiashengFu/PostHub/releases/download/v1.3.0/PostHub-v1.3.0-Windows-x64-Setup.exe) · [ZIP](https://github.com/FelixJiashengFu/PostHub/releases/download/v1.3.0/PostHub-v1.3.0-Windows-x64.zip) · [SHA-256](https://github.com/FelixJiashengFu/PostHub/releases/download/v1.3.0/SHA256SUMS.txt) · [Windows guide](../packaging/windows/README.md)
+
+For Windows 10/11 x64. Run `Setup.exe` and follow the wizard. Setup installs for the current user in `%LOCALAPPDATA%\Programs\PostHub` by default without administrator rights; installing for all users is also offered. The app bundles Node.js 24.24.0 and production dependencies. The installer and app are currently unsigned, so SmartScreen may warn about an unknown publisher; verify the SHA-256 before running. The embedded window needs Microsoft Edge WebView2 Runtime (normally included with Windows 11; PostHub falls back to your default browser when it is missing). Setup enables background startup at sign-in by default; clear the task during setup or change it later from the tray menu.
+
 **macOS** · [Universal DMG](https://github.com/FelixJiashengFu/PostHub/releases/download/v1.2.0/PostHub-v1.2.0-macOS-Universal.dmg) · [Universal PKG](https://github.com/FelixJiashengFu/PostHub/releases/download/v1.2.0/PostHub-v1.2.0-macOS-Universal.pkg) · [Installation and verification](../packaging/macos/README.md)
 
-Use either installer on macOS 13.5 or later. The Mac app bundles Node.js. It is ad hoc signed, the PKG is unsigned, and neither download is notarized. macOS may block these files.
+Use either installer on macOS 13.5 or later. The Mac app bundles Node.js. It is ad hoc signed, the PKG is unsigned, and neither download is notarized. macOS may block these files. The macOS installers remain v1.2.0; this release’s Windows support and service shutdown changes are in the source, but no macOS installers were rebuilt or signed for 1.3.0.
 
-**From source**. Install Node.js 24 or later with npm. In the repository directory run the following commands.
+**From source**. Install Node.js 24 or later with npm. In the repository directory run the following commands. On Windows, use PowerShell; the source server reads `.env` from the repository, while the installed app reads `%APPDATA%\PostHub\.env`.
 
 ```sh
 npm ci
@@ -39,7 +40,7 @@ Start with **Local test**. Type a caption, select **Use image**, and confirm the
 
 ## Configuration
 
-Open **Channels** and enter the credentials issued by each provider, or copy [the example environment file](../.env.example) to `.env` and set only the entries you need. A nonempty environment variable makes the entire channel environment-managed. Restart after changing the file. A configured indicator means the required local values are present. Account permissions are checked when you publish.
+Open **Channels** and enter the credentials issued by each provider, or copy [the example environment file](../.env.example) to `.env` and set only the entries you need. A nonempty environment variable makes the entire channel environment-managed. Restart after changing the file. A configured indicator means the required local values are present. Account permissions are checked when you publish. The installed Windows app reads `.env` from `%APPDATA%\PostHub`; the source server reads `.env` in the repository.
 
 | Destination | Supported content |
 | --- | --- |
@@ -71,10 +72,19 @@ codex mcp add posthub --env POSTHUB_AUTOSTART=1 -- "$(command -v node)" "$PWD/mc
 codex mcp get posthub
 ```
 
+On Windows, the installed app bundles Node.js and the MCP script. Run this in PowerShell (use `C:\Program Files\PostHub` instead if installed for all users):
+
+```powershell
+codex mcp add posthub --env POSTHUB_AUTOSTART=1 -- "$env:LOCALAPPDATA\Programs\PostHub\runtime\node.exe" "$env:LOCALAPPDATA\Programs\PostHub\runtime\mcp\index.mjs"
+codex mcp get posthub
+```
+
+Start PostHub from the Start menu before using MCP so the tray app loads `%APPDATA%\PostHub\.env` and starts a matching service. If you rely only on MCP autostart, set options such as `POSTHUB_PORT` and `POSTHUB_CHROME_MCP` in the MCP process environment because that server does not read the desktop app’s `.env`.
+
 Draft and lookup tools are available by default. In the MCP process environment, set `POSTHUB_BROWSER_HANDOFF=1` to enable profile checks, browser preparation, receipt recording and video plans. Set `POSTHUB_INBOX` to a dedicated absolute staging directory for media imports. Set `POSTHUB_ALLOW_PUBLISH=1` only if you want the client to schedule or publish confirmed drafts. Keep approval prompts for writes. The client can read workspace content. Never share secrets in chat.
 
 ## Storage and limits
 
-The default data directory is `~/.posthub`. The app stores a SQLite database, uploaded files and optional profile settings there. Credentials and OAuth grants are stored in plain-text files with restrictive permissions. The loopback API has no user authentication. Use it only on a trusted device and never expose it to a network. Stop PostHub before copying the entire data directory for backup. Check for overdue jobs before restoring.
+The default data directory is `~/.posthub`. The app stores a SQLite database, uploaded files and optional profile settings there. Credentials and OAuth grants are stored in plain-text files (mode `0600` when newly created on macOS and Linux). The loopback API has no user authentication. Use it only on a trusted device and never expose it to a network. On Windows, app configuration and logs live in `%APPDATA%\PostHub`, and WebView2 data in `%LOCALAPPDATA%\PostHub\WebView2`. Stop PostHub before copying the entire data directory for backup. Check for overdue jobs before restoring.
 
-Run `npm run check` with Chrome installed to build and test. Run `npm run bench` for the isolated, simulated benchmark. No social accounts are needed for tests.
+Run `npm run check` with Chrome installed to build and test. Run `npm run bench` for the isolated, simulated benchmark. No social accounts are needed for tests. For the Windows installer, tray behavior and package build, see the [Windows guide](../packaging/windows/README.md).
