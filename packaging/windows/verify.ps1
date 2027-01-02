@@ -49,6 +49,13 @@ $work = Join-Path ([IO.Path]::GetTempPath()) ('PostHubVerify.' + [Guid]::NewGuid
 New-Item -ItemType Directory -Path $work | Out-Null
 try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [IO.Compression.ZipFile]::OpenRead($zipPath)
+    try {
+        $badEntry = $archive.Entries | Where-Object { $_.FullName.Contains('\') } | Select-Object -First 1
+        if ($badEntry) { throw "Archive entry uses backslashes instead of forward slashes: $($badEntry.FullName)" }
+    } finally {
+        $archive.Dispose()
+    }
     [IO.Compression.ZipFile]::ExtractToDirectory($zipPath, $work)
     $app = Join-Path $work $releaseName
     if (-not (Test-Path -LiteralPath $app)) { throw "Archive does not contain the expected top-level folder: $releaseName" }
@@ -60,7 +67,8 @@ try {
         'licenses\LICENSE-node.txt', 'licenses\LICENSE-liquid-glass.txt', 'licenses\LICENSE-WebView2.txt',
         'licenses\LICENSE-Manrope.txt', 'licenses\LICENSE-React.txt', 'licenses\LICENSE-ReactDOM.txt',
         'licenses\LICENSE-Lucide.txt', 'licenses\LICENSE-SimpleIcons.txt', 'licenses\LICENSE-Scheduler.txt',
-        'runtime\node.exe', 'runtime\server\index.mjs', 'runtime\mcp\index.mjs', 'runtime\shared\dist',
+        'runtime\node.exe', 'runtime\server\index.mjs', 'runtime\mcp\index.mjs',
+        'runtime\shared\count.mjs', 'runtime\shared\stats.mjs',
         'runtime\dist\index.html', 'runtime\package.json', 'runtime\package-lock.json', 'runtime\node_modules'
     )
     foreach ($relative in $expectedFiles) {

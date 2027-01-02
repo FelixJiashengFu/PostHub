@@ -234,7 +234,28 @@ using System.Runtime.InteropServices;
 
     $zipPath = Join-Path $out ($releaseName + '.zip')
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    [IO.Compression.ZipFile]::CreateFromDirectory($app, $zipPath, [IO.Compression.CompressionLevel]::Optimal, $true)
+    Add-Type -AssemblyName System.IO.Compression
+    $rawZipPath = Join-Path $work 'app-raw.zip'
+    [IO.Compression.ZipFile]::CreateFromDirectory($app, $rawZipPath, [IO.Compression.CompressionLevel]::Optimal, $true)
+    # Windows PowerShell 5.1 writes backslashes in ZIP entry names. Rewrite them with forward slashes
+    # so the portable archive follows the ZIP specification and extracts correctly outside Windows too.
+    $rawZip = [IO.Compression.ZipFile]::OpenRead($rawZipPath)
+    try {
+        $normalizedZip = [IO.Compression.ZipFile]::Open($zipPath, [IO.Compression.ZipArchiveMode]::Create)
+        try {
+            foreach ($entry in $rawZip.Entries) {
+                $entryName = $entry.FullName.Replace('\', '/')
+                $targetEntry = $normalizedZip.CreateEntry($entryName, [IO.Compression.CompressionLevel]::Optimal)
+                if ($entry.Length -gt 0) {
+                    $input = $entry.Open()
+                    try {
+                        $output = $targetEntry.Open()
+                        try { $input.CopyTo($output) } finally { $output.Dispose() }
+                    } finally { $input.Dispose() }
+                }
+            }
+        } finally { $normalizedZip.Dispose() }
+    } finally { $rawZip.Dispose() }
 
     $setupPath = Join-Path $out ($releaseName + '-Setup.exe')
     if (-not (Test-Path -LiteralPath $setupPath)) { throw "Expected installer was not produced: $setupPath" }
