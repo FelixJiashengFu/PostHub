@@ -23,8 +23,19 @@ import {
   Clock3,
   ImagePlus,
   ShieldCheck,
+  TriangleAlert,
 } from 'lucide-react'
-import { Logo, Asset, Modal, Drop, localTime, dateText, errorText, type State } from './shared'
+import {
+  Logo,
+  Asset,
+  Modal,
+  Drop,
+  localTime,
+  dateText,
+  errorText,
+  useCopyFeedback,
+  type State,
+} from './shared'
 import { textLength } from '../shared/count.mjs'
 import type { Editor } from './main'
 type Props = {
@@ -134,6 +145,17 @@ export function Composer({
     [channels, items.length, text],
   )
   const { count, limit } = strictest || { count: text.length, limit: 30000 }
+  const [copied, markCopied] = useCopyFeedback()
+  const overLimit = useMemo(
+    () =>
+      channels
+        .map((c) => {
+          const max = c.id === 'telegram' && items.length ? 1024 : c.maxChars
+          return { name: c.name, count: textLength(c.id, text), limit: max }
+        })
+        .filter((item) => item.count > item.limit),
+    [channels, items.length, text],
+  )
   const clock = () => {
     setTime(when || localTime(new Date(Math.ceil((Date.now() + 30 * 60000) / 900000) * 900000)))
     setTiming(true)
@@ -292,6 +314,12 @@ export function Composer({
                   add(Array.from(e.clipboardData.files))
                 }
               }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                  e.preventDefault()
+                  if (!disabled) save(false)
+                }
+              }}
             />
             <div className="row between toolRow">
               <div className="row">
@@ -313,19 +341,20 @@ export function Composer({
                 </button>
                 <button
                   className="icon"
-                  aria-label={t('复制文案', 'Copy text')}
-                  title={t('复制文案', 'Copy text')}
+                  aria-label={copied ? t('已复制', 'Copied') : t('复制文案', 'Copy text')}
+                  title={copied ? t('已复制', 'Copied') : t('复制文案', 'Copy text')}
                   onClick={async () => {
                     if (!text) return notify(t('请先输入文案。', 'Write something first.'), true)
                     try {
                       await navigator.clipboard.writeText(text)
+                      markCopied()
                       notify(t('文案已复制', 'Text copied'))
                     } catch {
                       notify(t('复制失败，请手动复制。', 'Select and copy the text manually.'), true)
                     }
                   }}
                 >
-                  <Copy size={17} />
+                  {copied ? <Check size={17} /> : <Copy size={17} />}
                 </button>
               </div>
               <small className={count > limit ? 'red' : ''}>
@@ -378,7 +407,12 @@ export function Composer({
               <FilePenLine size={16} />
               {t('存草稿', 'Save draft')}
             </button>
-            <button className="primary" disabled={disabled} onClick={() => save(false)}>
+            <button
+              className="primary"
+              disabled={disabled}
+              title={t('快捷键：⌘/Ctrl + Enter', 'Shortcut: ⌘/Ctrl + Enter')}
+              onClick={() => save(false)}
+            >
               <Send size={16} />
               {webReady && !when
                 ? t('准备网页发布', 'Prepare post')
@@ -484,6 +518,23 @@ export function Composer({
             <Lightbulb size={18} />
             {t('发布提示', 'Publishing tips')}
           </h2>
+          {overLimit.length > 0 && (
+            <p className="limitWarning" role="status">
+              <TriangleAlert size={15} />
+              <span>
+                {overLimit
+                  .map(
+                    (item) =>
+                      item.name +
+                      t(' 超出 ', ' is over by ') +
+                      (item.count - item.limit) +
+                      t(' 字', ' chars'),
+                  )
+                  .join(t('；', '; '))}
+                {t('，发布前请精简。', '. Shorten the text before publishing.')}
+              </span>
+            </p>
+          )}
           {channels.length ? (
             channels.map((c) => (
               <p key={c.id}>

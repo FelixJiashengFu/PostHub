@@ -11,6 +11,8 @@ import {
   CloudOff,
   Copy,
   Download,
+  Eye,
+  EyeOff,
   ExternalLink,
   FileText,
   Image as ImageIcon,
@@ -35,11 +37,13 @@ import {
   manual,
   mediaUrl,
   statuses,
+  useCopyFeedback,
   type State,
   type Post,
   type Media,
   type Channel,
 } from './shared'
+import { fieldMeta } from './fields'
 
 type Notice = (message: string, error?: boolean) => void
 const docs = 'https://github.com/FelixJiashengFu/PostHub/blob/main/docs/'
@@ -69,11 +73,17 @@ function Searchbox({
     </div>
   )
 }
-function Blank({ text, start }: { text: string; start?: () => void }) {
+function Blank({ text, start, clear }: { text: string; start?: () => void; clear?: () => void }) {
   return (
     <div className="blank">
       <FileText size={30} />
       <h3>{text}</h3>
+      {clear && (
+        <button className="btn" onClick={clear}>
+          <X size={15} />
+          {t('清除筛选', 'Clear filters')}
+        </button>
+      )}
       {start && (
         <button className="primary" onClick={start}>
           <Plus size={16} />
@@ -83,12 +93,18 @@ function Blank({ text, start }: { text: string; start?: () => void }) {
     </div>
   )
 }
-function tabs(keys: Record<string, string>, key: string, select: (v: string) => void) {
+function tabs(
+  keys: Record<string, string>,
+  key: string,
+  select: (v: string) => void,
+  counts?: Record<string, number>,
+) {
   return (
     <div className="tabs">
       {Object.entries(keys).map(([v, label]) => (
         <button aria-pressed={key === v} key={v} onClick={() => select(v)}>
           {label}
+          {counts && <span className="tabCount">{counts[v] ?? 0}</span>}
         </button>
       ))}
     </div>
@@ -112,19 +128,35 @@ export function History({
   const needle = useDeferredValue(query.trim().toLowerCase())
   useEffect(() => load(40), [needle, channel, filter])
   const mediaById = useMemo(() => new Map(state.media.map((m) => [m.id, m])), [state.media])
-  const posts = useMemo(
+  const scoped = useMemo(
     () =>
       state.posts.filter(
         (p) =>
-          (filter === 'all' ||
-            p.status === filter ||
-            (filter === 'failed' && p.status === 'partial') ||
-            (filter === 'scheduled' && p.status === 'publishing')) &&
-          (!channel || p.channelIds.includes(channel)) &&
-          (!needle || p.text.toLowerCase().includes(needle)),
+          (!channel || p.channelIds.includes(channel)) && (!needle || p.text.toLowerCase().includes(needle)),
       ),
-    [state.posts, channel, filter, needle],
+    [state.posts, channel, needle],
   )
+  const matches = (p: Post, value: string) =>
+    value === 'all' ||
+    p.status === value ||
+    (value === 'failed' && p.status === 'partial') ||
+    (value === 'scheduled' && p.status === 'publishing')
+  const counts = useMemo(
+    () =>
+      Object.fromEntries(
+        ['all', 'draft', 'scheduled', 'published', 'failed'].map((value) => [
+          value,
+          scoped.filter((p) => matches(p, value)).length,
+        ]),
+      ),
+    [scoped],
+  )
+  const posts = useMemo(() => scoped.filter((p) => matches(p, filter)), [scoped, filter])
+  const filtered = Boolean(channel || query)
+  const clear = () => {
+    search('')
+    select('')
+  }
   return (
     <section className="card panel">
       <div className="toolbar">
@@ -138,6 +170,7 @@ export function History({
           },
           filter,
           set,
+          counts,
         )}
         <div className="row filters">
           <select
@@ -153,18 +186,29 @@ export function History({
             ))}
           </select>
           <Searchbox placeholder={t('搜索帖子', 'Search posts')} value={query} set={search} />
+          {filtered && (
+            <button
+              className="icon clearFilter"
+              aria-label={t('清除筛选', 'Clear filters')}
+              title={t('清除筛选', 'Clear filters')}
+              onClick={clear}
+            >
+              <X size={16} />
+            </button>
+          )}
         </div>
       </div>
       {!posts.length ? (
         <Blank
           text={
-            channel || query
+            filtered
               ? t('没有匹配的帖子', 'No matching posts')
               : filter === 'draft'
                 ? t('草稿箱还是空的', 'No drafts yet')
                 : t('这里还没有帖子', 'No posts here yet')
           }
-          start={!query && !channel && filter !== 'failed' ? start : undefined}
+          clear={filtered ? clear : undefined}
+          start={!filtered && filter !== 'failed' ? start : undefined}
         />
       ) : (
         posts.slice(0, limit).map((p) => {
@@ -281,6 +325,7 @@ export function PostDetails({
   notify: Notice
 }) {
   const { status, mediaIds, text } = post
+  const [copied, markCopied] = useCopyFeedback()
   const webReady =
     status === 'draft' && post.channelIds.every((id) => state.channels.find((c) => c.id === id)?.webAccount)
   const hasReceipt = post.deliveries.some((d) => d.status === 'published')
@@ -297,14 +342,15 @@ export function PostDetails({
           onClick={async () => {
             try {
               await navigator.clipboard.writeText(text)
+              markCopied()
               notify(t('文案已复制', 'Text copied'))
             } catch {
               notify(t('复制失败，请手动选择正文。', 'Select the text and copy it manually.'), true)
             }
           }}
         >
-          <Copy size={15} />
-          {t('复制文案', 'Copy text')}
+          {copied ? <Check size={15} /> : <Copy size={15} />}
+          {copied ? t('已复制', 'Copied') : t('复制文案', 'Copy text')}
         </button>
       </div>
       {text && <div className="detailText">{text}</div>}
@@ -434,10 +480,18 @@ export function Library({
   const [limit, load] = useState(36)
   const needle = useDeferredValue(q.trim().toLowerCase())
   useEffect(() => load(36), [filter, needle])
-  const files = media.filter(
-    (m) =>
-      (filter === 'all' || m.mime.startsWith(filter)) && (!needle || m.name.toLowerCase().includes(needle)),
-  )
+  const searched = media.filter((m) => !needle || m.name.toLowerCase().includes(needle))
+  const counts = {
+    all: searched.length,
+    image: searched.filter((m) => m.mime.startsWith('image')).length,
+    video: searched.filter((m) => m.mime.startsWith('video')).length,
+  }
+  const files = searched.filter((m) => filter === 'all' || m.mime.startsWith(filter))
+  const filtered = Boolean(q || filter !== 'all')
+  const clear = () => {
+    search('')
+    set('all')
+  }
   return (
     <section className="card panel">
       <div className="toolbar">
@@ -445,16 +499,27 @@ export function Library({
           { all: t('全部素材', 'All media'), image: t('图片', 'Images'), video: t('视频', 'Videos') },
           filter,
           set,
+          counts,
         )}
         <div className="row filters">
           <Searchbox placeholder={t('搜索文件名', 'Search files')} value={q} set={search} />
+          {filtered && (
+            <button
+              className="icon clearFilter"
+              aria-label={t('清除筛选', 'Clear filters')}
+              title={t('清除筛选', 'Clear filters')}
+              onClick={clear}
+            >
+              <X size={16} />
+            </button>
+          )}
           <Drop compact add={add} busy={uploading} />
         </div>
       </div>
       {files.length ? (
         <div className="collection">
           {files.slice(0, limit).map((m) => (
-            <button className="tile" key={m.id} onClick={() => show(m)}>
+            <button className="tile" key={m.id} title={m.name} onClick={() => show(m)}>
               <Asset media={m} />
               <b>{m.name}</b>
               <small>
@@ -463,8 +528,8 @@ export function Library({
             </button>
           ))}
         </div>
-      ) : q || filter !== 'all' ? (
-        <Blank text={t('没有匹配的素材', 'No matching files')} />
+      ) : filtered ? (
+        <Blank text={t('没有匹配的素材', 'No matching files')} clear={clear} />
       ) : (
         <div className="blank">
           <ImageIcon size={28} />
@@ -545,6 +610,7 @@ export function Accounts({
   const [current, show] = useState<Channel>()
   const [busy, setBusy] = useState(false)
   const [clear, setClear] = useState(false)
+  const [revealed, setRevealed] = useState<Record<string, boolean>>({})
   const configure = async (values: Record<string, FormDataEntryValue> | null) => {
     if (!current || busy) return
     setBusy(true)
@@ -616,6 +682,7 @@ export function Accounts({
                 className="btn"
                 onClick={() => {
                   setClear(false)
+                  setRevealed({})
                   show(c)
                 }}
               >
@@ -640,6 +707,7 @@ export function Accounts({
       {current && (
         <Modal
           title={current.name + t(' · 渠道设置', ' · Channel settings')}
+          wide
           close={() => !busy && show(undefined)}
         >
           <p>{current.description}</p>
@@ -707,26 +775,60 @@ export function Accounts({
                     configure(Object.fromEntries(new FormData(e.currentTarget)))
                   }}
                 >
-                  {current.fields?.map((field) => (
-                    <label key={field}>
-                      {field}
-                      {field === 'YOUTUBE_PRIVACY_STATUS' ? (
-                        <select name={field}>
-                          <option value="private">{t('私享', 'Private')}</option>
-                          <option value="unlisted">{t('不公开列出', 'Unlisted')}</option>
-                          <option value="public">{t('公开', 'Public')}</option>
-                        </select>
-                      ) : (
-                        <input
-                          type={/PASSWORD|TOKEN|SECRET/.test(field) ? 'password' : 'text'}
-                          autoComplete="off"
-                          name={field}
-                          maxLength={8000}
-                          required
-                        />
-                      )}
-                    </label>
-                  ))}
+                  {current.fields?.map((field) => {
+                    const meta = fieldMeta(field)
+                    const secret = /PASSWORD|TOKEN|SECRET/.test(field)
+                    const control = current.id + '-' + field
+                    const hint = control + '-hint'
+                    return (
+                      <div className="channelField" key={field}>
+                        <label className="fieldTitle" htmlFor={control}>
+                          {meta.label}
+                          <code>{field}</code>
+                        </label>
+                        {field === 'YOUTUBE_PRIVACY_STATUS' ? (
+                          <select id={control} name={field} aria-describedby={hint}>
+                            <option value="private">{t('私享', 'Private')}</option>
+                            <option value="unlisted">{t('不公开列出', 'Unlisted')}</option>
+                            <option value="public">{t('公开', 'Public')}</option>
+                          </select>
+                        ) : (
+                          <span className="secretField">
+                            <input
+                              id={control}
+                              type={secret && !revealed[field] ? 'password' : 'text'}
+                              autoComplete="off"
+                              autoCapitalize="off"
+                              spellCheck={false}
+                              name={field}
+                              placeholder={meta.placeholder}
+                              aria-describedby={hint}
+                              maxLength={8000}
+                              required
+                            />
+                            {secret && (
+                              <button
+                                type="button"
+                                className="icon"
+                                aria-label={
+                                  (revealed[field] ? t('隐藏 ', 'Hide ') : t('显示 ', 'Show ')) + meta.label
+                                }
+                                title={
+                                  (revealed[field] ? t('隐藏 ', 'Hide ') : t('显示 ', 'Show ')) + meta.label
+                                }
+                                onClick={() => setRevealed((prev) => ({ ...prev, [field]: !prev[field] }))}
+                              >
+                                {revealed[field] ? <EyeOff size={16} /> : <Eye size={16} />}
+                              </button>
+                            )}
+                          </span>
+                        )}
+                        <small className="fieldHint" id={hint}>
+                          {meta.hint}
+                        </small>
+                      </div>
+                    )
+                  })}
                   <p className="hint">
                     <KeyRound size={16} />
                     {t(

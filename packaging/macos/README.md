@@ -1,6 +1,6 @@
 # PostHub for macOS
 
-[Download v1.1.0](https://github.com/FelixJiashengFu/PostHub/releases/tag/v1.1.0) · [中文说明](../../README.md) · [English guide](../../docs/README.en.md)
+[Download v1.2.0](https://github.com/FelixJiashengFu/PostHub/releases/tag/v1.2.0) · [中文说明](../../README.md) · [English guide](../../docs/README.en.md)
 
 ## Install
 
@@ -13,7 +13,7 @@ Both packages contain the same universal application for Apple Silicon and Intel
 Run the following in the folder containing your chosen installer and `SHA256SUMS.txt`. Change the extension to `.pkg` if appropriate.
 
 ```sh
-grep -F '  PostHub-v1.1.0-macOS-Universal.dmg' SHA256SUMS.txt | shasum -a 256 -c -
+grep -F '  PostHub-v1.2.0-macOS-Universal.dmg' SHA256SUMS.txt | shasum -a 256 -c -
 ```
 
 ## Use

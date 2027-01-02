@@ -18,16 +18,20 @@ PostHub 是一款给个人创作者使用的中英文 Web 应用。你可以把�
 
 截图中的文章与排期是本地演示数据。全新工作区没有预置帖子、社交账号或发布任务。
 
-## 1.1 版
+## 1.2 版
 
-- 点击右上角的 **English / 中文** 切换界面。侧栏的水滴按钮或左下角工作区菜单提供液态玻璃、降低透明度与跟随系统三种外观。语言和外观保存在当前浏览器。
-- [网页账号关联](docs/browser.md)可在发帖前核对当前浏览器身份，检测到切号时会中止。Bluesky 官方托管账号另可通过 OAuth 授权创建帖子和上传媒体。
-- [MCP 工具](docs/mcp.md)支持服务按需启动、受限目录素材导入、分平台视频草稿和网页回执。每项能力独立开启。
-- 优化队列、分页和重复刷新。查看[测试方法与实测结果](docs/performance.md)。
+- **发布日历**：同一天帖子较多时，右侧议程默认只显示前 6 条，可展开全部或收起，长列表不再拉长页面。
+- **全部帖子与素材库**：标签页显示各状态或分类的数量；有搜索或筛选条件时可一键清除；空结果会区分「筛选无结果」与「确实为空」。
+- **渠道管理**：自动发布配置表单的每个字段在中英文界面下都有名称和填写说明，输入框提供占位示例（placeholder），密钥类字段可切换显示或隐藏。支持字段包括 X（`X_USER_TOKEN`）、Bluesky（`BLUESKY_HANDLE`、`BLUESKY_APP_PASSWORD`）、Mastodon（`MASTODON_URL`、`MASTODON_ACCESS_TOKEN`）、Telegram（`TELEGRAM_BOT_TOKEN`、`TELEGRAM_CHAT_ID`）、YouTube（`YOUTUBE_CLIENT_ID`、`YOUTUBE_CLIENT_SECRET`、`YOUTUBE_REFRESH_TOKEN`、`YOUTUBE_PRIVACY_STATUS`）、Instagram（`INSTAGRAM_USER_ID`、`INSTAGRAM_ACCESS_TOKEN`）、Facebook（`FACEBOOK_PAGE_ID`、`FACEBOOK_PAGE_TOKEN`）、Threads（`THREADS_USER_ID`、`THREADS_ACCESS_TOKEN`）、LinkedIn（`LINKEDIN_PERSON_ID`、`LINKEDIN_ACCESS_TOKEN`）和 Pinterest（`PINTEREST_BOARD_ID`、`PINTEREST_ACCESS_TOKEN`）。凭据仍保存在本机明文 `~/.posthub/channels.json`（新建时权限 `0600`）。
+- **创作台**：所选渠道字数超限时，「发布提示」会列出超出字数的渠道与超出的字数，不阻止先保存草稿；复制文案后，图标或按钮显示已复制反馈；在文本框内按 ⌘/Ctrl+Enter 会触发主按钮（发布、排期或准备网页发布），与点击主按钮一样先弹出确认。未选择可发布渠道或内容为空时，沿用主按钮的校验提示。
+- **发布统计**：修正「本地试发成功」的统计口径，现在按所选 7 天统计，与「外部发布成功」和说明文字一致。
+- **版本与展示**：版本号统一为 1.2.0（`package.json`、服务健康检查与 MCP 客户端）；「个人工作区」弹窗底部显示当前版本；Mac 应用的帮助菜单新增「查看更新 / Check for Updates」，可打开 [GitHub Releases](https://github.com/FelixJiashengFu/PostHub/releases/latest) 页面。
+- 中英文界面、液态玻璃侧栏、本地试发、发帖前的[网页账号核对](docs/browser.md)（检测到切号时中止）与 Bluesky OAuth 保持不变；[MCP 工具](docs/mcp.md)仍支持按需启动、受限目录素材导入、分平台视频草稿和网页回执，每项能力独立开启。
+- 队列并发与补发沿用 1.1：不同渠道最多 3 路并行、同一渠道按顺序发送，休眠、关机或停止服务期间错过的任务会在恢复后补发；HTTP 304 与 Mac Universal DMG/PKG 安装包同样保留。[1.1 的性能测试](docs/performance.md)可作参考，本版未重新测量性能。
 
 ## 快速开始
 
-**Mac 版** · [下载 DMG](https://github.com/FelixJiashengFu/PostHub/releases/download/v1.1.0/PostHub-v1.1.0-macOS-Universal.dmg) · [下载 PKG](https://github.com/FelixJiashengFu/PostHub/releases/download/v1.1.0/PostHub-v1.1.0-macOS-Universal.pkg) · [SHA-256](https://github.com/FelixJiashengFu/PostHub/releases/download/v1.1.0/SHA256SUMS.txt)
+**Mac 版** · [下载 DMG](https://github.com/FelixJiashengFu/PostHub/releases/download/v1.2.0/PostHub-v1.2.0-macOS-Universal.dmg) · [下载 PKG](https://github.com/FelixJiashengFu/PostHub/releases/download/v1.2.0/PostHub-v1.2.0-macOS-Universal.pkg) · [SHA-256](https://github.com/FelixJiashengFu/PostHub/releases/download/v1.2.0/SHA256SUMS.txt)
 
 适用于 macOS 13.5 及以上版本，包含 Apple Silicon 和 Intel 两种架构，已内置 Node.js。任选一种格式即可。打开 DMG 后，将 PostHub 拖到「应用程序」，推出镜像，再打开应用。也可以用 PKG 安装到 `/Applications`。
 
@@ -76,7 +80,7 @@ npm start
 - 点日期查看安排，点具体条目查看内容。可以将尚未开始发送的任务改期，或取消排期并转回草稿。
 - 页面使用浏览器本地时间，数据库存储 UTC 时间。后台约每 2.5 秒检查一次任务。不同渠道最多 3 路并行，同一渠道保持顺序。
 - **定时发布依赖本机服务运行。** 可以关掉网页。休眠、关机或停止服务期间错过的任务会在恢复后补发。请勿在有待发任务时更换环境变量中的目标账号。
-- 「发布统计」按周区分本地试发与外部成功投递。单帖互动数据需在详情页手动查询，只有平台实际返回的字段才会显示。
+- 「发布统计」按所选 7 天区分本地试发与外部成功投递。单帖互动数据需在详情页手动查询，只有平台实际返回的字段才会显示。
 
 ## 连接 AI 助手
 

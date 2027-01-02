@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { statSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 
 const button = (p, name) => p.getByRole('button', { name, exact: true })
 const visit = async (p, name) => {
@@ -177,3 +177,156 @@ for (const width of [320, 390, 768, 1024, 1280])
       expect(clipped, name).toEqual([])
     }
   })
+
+test('composer details: over-limit notice, copy feedback, shortcut and version', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
+  await page.locator('.person').click()
+  await expect(page.getByRole('dialog')).toContainText('PostHub v' + version)
+  await page.getByRole('dialog').getByRole('button', { name: '关闭' }).click()
+  await button(page, 'X').click()
+  await button(page, 'Threads').click()
+  await page.getByLabel('帖子内容').fill('海'.repeat(150))
+  await expect(page.locator('.limitWarning')).toContainText('X 超出 20 字')
+  await expect(page.locator('.textBox small')).toContainText('300 / 280')
+  await page.getByRole('button', { name: '复制文案' }).click()
+  await expect(page.getByRole('button', { name: '已复制' })).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('海'.repeat(150))
+  await button(page, '本地试发').click()
+  await expect(page.getByText('本地试发，仅自己可见')).toBeVisible()
+  await page.getByLabel('帖子内容').focus()
+  await page.keyboard.press('Control+Enter')
+  const confirm = page.getByRole('dialog', { name: '确认本地试发' })
+  await expect(confirm).toBeVisible()
+  await confirm.getByRole('button', { name: '取消' }).click()
+  await expect(confirm).toHaveCount(0)
+})
+
+test('posts and media tabs count items and clear filters in one step', async ({ page }) => {
+  await visit(page, '全部帖子')
+  await page.getByLabel('搜索帖子').fill('不存在的关键词')
+  await expect(page.getByText('没有匹配的帖子')).toBeVisible()
+  await expect(page.locator('.tabCount').first()).toHaveText('0')
+  await page.locator('.filters').getByRole('button', { name: '清除筛选' }).click()
+  await expect(page.getByLabel('搜索帖子')).toHaveValue('')
+  const tabs = page.locator('.toolbar .tabs .tabCount')
+  await expect(tabs).toHaveCount(5)
+  const total = Number(await tabs.first().innerText())
+  expect(total).toBeGreaterThan(0)
+  await expect(page.locator('.postRow')).toHaveCount(total)
+  await visit(page, '素材库')
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    'base64',
+  )
+  await page
+    .locator('.toolbar')
+    .getByLabel('选择本地文件')
+    .setInputFiles({ name: '筛选测试.png', mimeType: 'image/png', buffer: png })
+  await expect(page.locator('.tile')).toHaveCount(1)
+  await expect(page.locator('.toolbar .tabs .tabCount').first()).toHaveText('1')
+  await page.locator('.toolbar .tabs button').filter({ hasText: '视频' }).click()
+  await expect(page.getByText('没有匹配的素材')).toBeVisible()
+  await page.locator('.toolbar').getByRole('button', { name: '清除筛选' }).click()
+  await expect(page.locator('.tile')).toHaveCount(1)
+  await expect(page.locator('.toolbar .tabs button').filter({ hasText: '全部素材' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+})
+
+test('calendar collapses a long daily agenda and expands it on demand', async ({ page }) => {
+  const now = new Date()
+  let target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 10, 0, 0, 0)
+  if (target.getTime() <= now.getTime())
+    target = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 10, 0, 0, 0)
+  const ids = []
+  for (let i = 0; i < 7; i++) {
+    const at = new Date(target)
+    at.setMinutes(i, 0, 0)
+    const post = await page.evaluate(
+      async (payload) => {
+        const res = await fetch('/api/posts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-PostHub-Client': '1' },
+          body: JSON.stringify(payload),
+        })
+        if (!res.ok) throw new Error(await res.text())
+        return res.json()
+      },
+      { text: '日程收纳测试 ' + i, channelIds: ['local'], mediaIds: [], scheduledAt: at.toISOString() },
+    )
+    ids.push({ id: post.id, text: post.text, updatedAt: post.updatedAt })
+  }
+  try {
+    await page.reload()
+    await expect(page.getByText('本机服务在线')).toBeVisible()
+    await visit(page, '发布日历')
+    if (target.getMonth() !== now.getMonth()) await page.getByRole('button', { name: '下个月' }).click()
+    const label = await page.evaluate(
+      (iso) =>
+        new Intl.DateTimeFormat(document.documentElement.lang, {
+          month: 'long',
+          day: 'numeric',
+          weekday: 'short',
+        }).format(new Date(iso)),
+      target.toISOString(),
+    )
+    await page.locator(`.ph-more[aria-label^="${label.replace(/"/g, '\\"')}"]`).click()
+    const day = page.locator('.ph-agenda').first()
+    await expect(day.locator('.ph-row')).toHaveCount(6)
+    const expand = day.locator('.ph-expand')
+    await expect(expand).toContainText('展开全部 7 条')
+    await expect(expand).toHaveAttribute('aria-expanded', 'false')
+    await expand.click()
+    await expect(day.locator('.ph-row')).toHaveCount(7)
+    await expect(day.locator('.ph-expand')).toContainText('收起')
+    await expect(day.locator('.ph-expand')).toHaveAttribute('aria-expanded', 'true')
+    await day.locator('.ph-expand').click()
+    await expect(day.locator('.ph-row')).toHaveCount(6)
+  } finally {
+    for (const post of ids)
+      await page.evaluate(async (post) => {
+        await fetch('/api/posts/' + post.id, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-PostHub-Client': '1',
+            'If-Unmodified-Since-Post': post.updatedAt,
+          },
+          body: JSON.stringify({
+            text: post.text,
+            channelIds: ['local'],
+            mediaIds: [],
+            scheduledAt: null,
+          }),
+        })
+        await fetch('/api/posts/' + post.id, {
+          method: 'DELETE',
+          headers: { 'X-PostHub-Client': '1' },
+        })
+      }, post)
+  }
+})
+
+test('channel fields explain each credential and reveal secrets on request', async ({ page }) => {
+  await visit(page, '渠道管理')
+  const x = page.locator('.account').filter({ has: page.getByText('X', { exact: true }) })
+  await x.getByRole('button').click()
+  let dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('X_USER_TOKEN')
+  await expect(dialog).toContainText('tweet.read')
+  const input = dialog.getByLabel('X_USER_TOKEN')
+  await expect(input).toHaveAttribute('type', 'password')
+  await dialog.getByRole('button', { name: '显示 用户访问令牌' }).click()
+  await expect(input).toHaveAttribute('type', 'text')
+  await expect(dialog.getByRole('button', { name: '隐藏 用户访问令牌' })).toBeVisible()
+  await dialog.getByRole('button', { name: '关闭' }).click()
+  const youtube = page.locator('.account').filter({ has: page.getByText('YouTube', { exact: true }) })
+  await youtube.getByRole('button').click()
+  dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('YOUTUBE_CLIENT_ID')
+  await expect(dialog.locator('.channelField')).toHaveCount(4)
+  await expect(dialog.getByLabel('YOUTUBE_PRIVACY_STATUS')).toBeVisible()
+  await dialog.getByRole('button', { name: '关闭' }).click()
+})

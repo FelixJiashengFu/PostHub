@@ -8,9 +8,20 @@ A bilingual social publishing studio for one person on one computer. Compose pos
 
 The screenshot uses an isolated demo workspace. Fresh installations have no linked accounts or scheduled posts.
 
+## What’s new in 1.2
+
+- **Calendar.** When a day has many posts, the agenda on the right shows the first six and can expand to all or collapse again, so long lists no longer stretch the page.
+- **All posts and Media library.** Tabs show counts for each status or media type. A single action clears an active search or filter, and empty-state copy distinguishes “no matches” from “nothing here yet”.
+- **Channels.** Every automatic-publishing field now has a label in both interface languages and guidance, and text inputs add placeholder examples. Secret fields can be revealed or hidden. Credentials are still stored as plain text in `~/.posthub/channels.json`, with permissions `0600` when the file is created.
+- **Studio.** When selected channels exceed their character limits, Publishing tips identifies each affected channel and the overage without blocking a draft save. Copy actions show a copied state on the icon or button. Press ⌘/Ctrl+Enter in the caption box to trigger the primary action (Publish, Schedule or Prepare post). It opens the same confirmation first and falls back to the same validation when no publishable channel or content is selected.
+- **Analytics.** The Local tests metric now uses the selected seven-day window, matching the Sent to platforms metric and the explanatory text.
+- **Version.** The version is 1.2.0 in `package.json`, the health check and the MCP client. The Personal workspace dialog shows the current version at the bottom, and the macOS Help menu includes Check for Updates, which opens [GitHub Releases](https://github.com/FelixJiashengFu/PostHub/releases/latest).
+
+The bilingual interface, glass sidebar, Local test, browser profile checks, Bluesky OAuth, optional MCP tools, queue concurrency and catch-up, HTTP 304 responses for unchanged workspaces, and the universal DMG/PKG installers remain as in 1.1.
+
 ## Start
 
-**macOS** · [Universal DMG](https://github.com/FelixJiashengFu/PostHub/releases/download/v1.1.0/PostHub-v1.1.0-macOS-Universal.dmg) · [Universal PKG](https://github.com/FelixJiashengFu/PostHub/releases/download/v1.1.0/PostHub-v1.1.0-macOS-Universal.pkg) · [Installation and verification](../packaging/macos/README.md)
+**macOS** · [Universal DMG](https://github.com/FelixJiashengFu/PostHub/releases/download/v1.2.0/PostHub-v1.2.0-macOS-Universal.dmg) · [Universal PKG](https://github.com/FelixJiashengFu/PostHub/releases/download/v1.2.0/PostHub-v1.2.0-macOS-Universal.pkg) · [Installation and verification](../packaging/macos/README.md)
 
 Use either installer on macOS 13.5 or later. The Mac app bundles Node.js. It is ad hoc signed, the PKG is unsigned, and neither download is notarized. macOS may block these files.
 

@@ -14,6 +14,7 @@ import { DeliveryError } from './providers/http.mjs'
 import { makeBlueskyOAuth, mountBluesky } from './bluesky-oauth.mjs'
 import { makeWebAccounts, webReceipt } from './web-accounts.mjs'
 import { makeDestinations } from './destinations.mjs'
+import { version } from './version.mjs'
 
 const webRoot = fileURLToPath(new URL('../dist', import.meta.url))
 const extensions = {
@@ -82,7 +83,7 @@ export function createApp({ directory, destinations, port = 4783, browser, blues
     next()
   })
   app.use(express.json({ limit: '160kb', strict: true }))
-  app.get('/api/health', (_req, res) => res.json({ app: 'PostHub', ready: true, version: '1.1.0' }))
+  app.get('/api/health', (_req, res) => res.json({ app: 'PostHub', ready: true, version }))
   let snapshot
   app.get('/api/state', (req, res) => {
     const version =

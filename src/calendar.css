@@ -210,6 +210,23 @@
 .ph-timeline {
   margin-top: 6px;
 }
+.ph-expand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  min-height: 38px;
+  margin-top: 2px;
+  border-top: 1px solid var(--ph-line);
+  color: var(--ph-note);
+  font-size: 13px;
+  font-weight: 600;
+}
+.ph-expand:hover {
+  color: var(--ph-blue);
+  background: #f6f8fc;
+}
 .ph-cal .ph-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

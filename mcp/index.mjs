@@ -2,6 +2,7 @@ import { ensureReady, importMedia } from './runtime.mjs'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
+import { version } from '../server/version.mjs'
 
 const port = process.env.POSTHUB_PORT || '4783'
 if (!/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535) {
@@ -9,7 +10,7 @@ if (!/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535) {
 }
 const api = `http://127.0.0.1:${Number(port)}/api`
 const allowPublish = process.env.POSTHUB_ALLOW_PUBLISH === '1'
-const server = new McpServer({ name: 'posthub', version: '1.1.0' })
+const server = new McpServer({ name: 'posthub', version })
 
 async function request(path, method = 'GET', data, draftVersion) {
   const headers = { 'X-PostHub-Client': '1' }
